@@ -11,12 +11,11 @@ Go + SQLite + SSE で作られた、ジムカーナ(自由走行形式)向け通
 ## システム構成図
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph LAN["会場LAN"]
         ESP32S["ESP32 (start)"]
         ESP32G["ESP32 (goal)"]
         subgraph Pi["Raspberry Pi (timemon)"]
-            direction TB
             Timing["internal/timing<br/>(UDPペアリング/orphan)"]
             Store["internal/store<br/>(SQLite)"]
             Snapshot["internal/snapshot<br/>(ranking/queue/...)"]
