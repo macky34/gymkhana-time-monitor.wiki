@@ -5,6 +5,7 @@
 - **パスワードレス**。登録・運営登録時に `crypto/rand` で24バイトのランダムトークンを生成し base64url エンコード(32文字)した値をログイン鍵として使う。DBには平文保存(システム発行の使い捨て値でありユーザーの使い回しパスワードとは別物、という設計判断。`internal/store/schema.go` のコメント参照)。
 - `GET /a/{token}` にアクセスするとトークンをドライバーに解決し、セッションCookie **`tm_session`**(値=トークンそのもの)を発行して `/mypage` へ302。Cookieは `HttpOnly` + `SameSite=Lax`、`Secure` 属性は接続がTLS(`r.TLS != nil` または `X-Forwarded-Proto: https`)のときのみ付与 — 会場LANの素のHTTPでもログインできるようにするため。有効期限は未設定(ブラウザセッションCookie)。トークン不一致は一律404(存在秘匿)。
 - ロール: `user` / `admin`。運営APIは `withAuth`(認証)+ role=admin 判定の合成ミドルウェア `withAdmin` で保護。ロールはDB属性なので剥奪は即時有効。最後のadminの剥奪は409。
+- **緊急管理者トークン**: セットアップ済みDBでは起動ごとに緊急管理者トークンを生成し起動ログに出力(`Emergency admin URL ...`)。`/a/{token}` とCookie解決の両方で、DBのトークンに一致しない場合のフォールバックとして照合される。**プロセス生存中は常時有効**(再起動でローテーション)で、通るとドライバー行を持たない合成Driver(`emergency-admin`, ID=0, role=admin)になる。全運営のログインURL紛失など「誰も運営としてログインできない」状態からの復旧用(起動ログを読める人=サーバー管理者はDB直編集と同等の権限を既に持つ、という設計判断)。詳細は [[Server-Setup]] の「緊急管理者ログイン」参照。
 - **CSRF対策**: 専用トークンではなく `Sec-Fetch-Site` ヘッダー検査方式(`withCSRFGuard`)。POST/PUT/DELETEで、ヘッダー値が `cross-site` または `same-site` の場合のみ403。ヘッダーが無い場合(curl等の非ブラウザクライアント・古いブラウザ)や `same-origin`/`none` は許可 — CSRFはブラウザ経由の攻撃なのでこれで目的を満たし、運用スクリプトを妨げない。
 - **レート制限**: クライアントIP単位のトークンバケット、**10リクエスト/10秒**(`internal/web/ratelimit.go`)。IPは `CF-Connecting-IP` ヘッダー優先、無ければ `RemoteAddr`。対象は `POST /api/register`、`GET /a/{token}`、`/api/mypage/*` 全般。超過時は429。
 - **アイコン**: 受信Base64を `image/jpeg` としてデコード検証 → 128x128にリサイズ(標準ライブラリのみのnearest-neighbor)→ JPEG品質85で再エンコードしてBLOB保存(`internal/web/icon.go`)。
@@ -33,10 +34,10 @@
 | `GET /mypage` | 公開※ | マイページ(未ログイン時は案内のみ表示) |
 | `GET /my` | 公開 | `/mypage` へ301リダイレクト(旧パス互換) |
 | `GET /admin` | 公開※ | 運営画面(非運営には権限案内のみ表示) |
-| `GET /setup` | 公開※ | 初回セットアップ(トークン一致 かつ 運営0人の間のみ有効) |
+| `GET /setup` | 公開※ | 初回セットアップ(トークン一致 かつ 未セットアップDBのみ有効。セットアップ済みではトークン自体が発行されず常に404) |
 | `GET /archive` | 公開 | アーカイブ画面 |
 | `GET /static/` | 公開 | 静的ファイル(7日キャッシュ) |
-| `GET /a/{token}` | 公開・RL | トークンログイン → Set-Cookie → 302 `/mypage`(不一致404) |
+| `GET /a/{token}` | 公開・RL | トークンログイン → Set-Cookie → 302 `/mypage`(不一致404。緊急管理者トークンは 302 `/admin`) |
 
 ※ページ自体は常に200を返し、認証状態に応じた表示切替はテンプレート変数(`Authed`/`IsAdmin`)とページ内JSが行う。
 
