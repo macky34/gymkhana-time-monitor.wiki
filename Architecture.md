@@ -193,17 +193,12 @@ final_ms・ヒート番号・順位はすべて保存しない導出値(`interna
 
 ## スナップショット / SSE の流れ
 
-```
- (変更操作: REST handler / UDPペアリング)
-        │  store書き込み
-        ▼
- internal/snapshot.Builder ── ranking/queue/on_course/settings/recent... を
-        │                     store+domainから再生成(毎回フル)
-        ▼ Publish*
- internal/sse.Hub ── トピック毎に最新スナップショットをメモリ保持
-        │             全購読者へ即配信(gzip+2段フラッシュ)
-        ▼
- 各クライアント(EventSource) ── 受信スナップショットで丸ごと差し替え描画
+```mermaid
+flowchart TD
+    A["変更操作<br/>(REST handler / UDPペアリング)"] -- "store書き込み" --> B
+    B["internal/snapshot.Builder<br/>ranking/queue/on_course/settings/recent…を<br/>store+domainから再生成(毎回フル)"] -- "Publish*" --> C
+    C["internal/sse.Hub<br/>トピック毎に最新スナップショットをメモリ保持<br/>全購読者へ即配信(gzip+2段フラッシュ)"] --> D
+    D["各クライアント(EventSource)<br/>受信スナップショットで丸ごと差し替え描画"]
 ```
 
 - **差分を配らない**のが要点: クライアントは常に「最新の完全な状態」を受け取るため、切断→自動再接続で必ず最新状態に復元される(取りこぼしが構造的に発生しない)。

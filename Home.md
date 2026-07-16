@@ -10,39 +10,26 @@ Go + SQLite + SSE で作られた、ジムカーナ(自由走行形式)向け通
 
 ## システム構成図
 
-```
-                                会場LAN
-   ┌──────────┐  UDP:9999 JSON   ┌───────────────────────────┐
-   │ ESP32     │ ───trigger/hb──▶│ Raspberry Pi (timemon)      │
-   │ (start)   │                 │  ┌─────────────────────┐  │
-   └──────────┘                 │  │ internal/timing       │  │
-   ┌──────────┐                 │  │  (UDPペアリング/orphan)│  │
-   │ ESP32     │ ───trigger/hb──▶│  └──────────┬──────────┘  │
-   │ (goal)    │                 │             │              │
-   └──────────┘                 │  ┌──────────▼──────────┐  │
-                                 │  │ internal/store (SQLite)│  │
-                                 │  └──────────┬──────────┘  │
-                                 │             │              │
-                                 │  ┌──────────▼──────────┐  │
-                                 │  │ internal/snapshot     │  │
-                                 │  │  (ranking/queue/...)  │  │
-                                 │  └──────────┬──────────┘  │
-                                 │             │              │
-                                 │  ┌──────────▼──────────┐  │
-                                 │  │ internal/sse (Hub)    │  │
-                                 │  └──────────┬──────────┘  │
-                                 │             │              │
-                                 │  ┌──────────▼──────────┐  │
-                                 │  │ internal/web (HTTP)   │  │
-                                 │  │  pages / REST / SSE   │  │
-                                 │  └──────────┬──────────┘  │
-                                 └─────────────┼──────────────┘
-                                               │ HTTP/SSE
-                       ┌───────────────────────┼───────────────────────┐
-                       ▼                       ▼                       ▼
-                 観客(モニター/          参加者(マイページ/       運営(admin画面)
-                 ランキング/              登録/QRログイン)
-                 アーカイブ)
+```mermaid
+flowchart LR
+    subgraph LAN["会場LAN"]
+        ESP32S["ESP32 (start)"]
+        ESP32G["ESP32 (goal)"]
+        subgraph Pi["Raspberry Pi (timemon)"]
+            direction TB
+            Timing["internal/timing<br/>(UDPペアリング/orphan)"]
+            Store["internal/store<br/>(SQLite)"]
+            Snapshot["internal/snapshot<br/>(ranking/queue/...)"]
+            SSE["internal/sse<br/>(Hub)"]
+            Web["internal/web<br/>(HTTP: pages/REST/SSE)"]
+            Timing --> Store --> Snapshot --> SSE --> Web
+        end
+        ESP32S -- "UDP:9999 JSON<br/>trigger/hb" --> Timing
+        ESP32G -- "UDP:9999 JSON<br/>trigger/hb" --> Timing
+    end
+    Web -- "HTTP/SSE" --> Viewer["観客<br/>(モニター/ランキング/アーカイブ)"]
+    Web -- "HTTP/SSE" --> Participant["参加者<br/>(マイページ/登録/QRログイン)"]
+    Web -- "HTTP/SSE" --> Admin["運営<br/>(admin画面)"]
 ```
 
 外部公開する場合はリバースプロキシ(Cloudflare Tunnel等)を挟むのが前提の設計です。詳細は [[Server-Setup]] を参照してください。
