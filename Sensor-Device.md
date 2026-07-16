@@ -1,0 +1,219 @@
+# ESP32 センサーデバイス 設定ガイド
+
+光電センサーの遮断エッジを ESP32 が μs 精度で打刻し、UDP でサーバ(Raspberry Pi)へ送信するセンサーデバイスの、ハードウェア組み立てからファームウェア書き込み・運用までの手引きです。
+
+- サーバに光電センサーを直結する構成 → [[RPi-Direct-Sensor]]
+- 計測精度の分析 → [[Timing-Accuracy]]
+
+## 1. システム構成
+
+```
+[光電センサー(start)]--(信号線)--[ESP32 #1]~~~WiFi~~~+
+                                                     |--> [Raspberry Pi]
+[光電センサー(goal)]---(信号線)--[ESP32 #2]~~~WiFi~~~+     - timemon (UDP :9999)
+                                                           - chrony (SNTP :123)
+```
+
+- start / goal 各 1 台、計 2 台の ESP32 を使用します。ファームウェアは共通で、`config.h` の `SENSOR_ID` だけが異なります。
+- ESP32 は起動時と 1 時間毎に RPi 上の chrony へ SNTP 同期し、遮断エッジを **割り込み(ISR)内で μs 打刻** してから UDP JSON で送信します。無線の遅延や再送は打刻時刻に影響しません(詳細は [[Timing-Accuracy]])。
+
+## 2. ハードウェア
+
+### 2.1 対応ボード
+
+| ボード | PlatformIO env | 備考 |
+|---|---|---|
+| ESP32 DevKit (ESP32-WROOM 系) | `esp32dev` | 一般的な 38/30 ピン DevKit |
+| Seeed Studio XIAO ESP32C6 | `seeed_xiao_esp32c6` | 小型。外部アンテナ(u.FL)切替可 |
+
+### 2.2 光電センサー
+
+想定するのは **NPN オープンコレクタ出力** の産業用光電センサー(回帰反射型・透過型など、DC 12〜24V 駆動)です。
+
+- NPN オープンコレクタ出力は「検出時に出力線を GND へ引き込む(シンクする)」動作です。出力線自体は電圧を出さないため、**3.3V へのプルアップ抵抗を付ければそのまま ESP32 の GPIO に接続できます**。
+- 遮光時(ビーム遮断時)に出力が ON(=Low)になる **ダークオン(D-ON / NC)設定** にしてください。ファームウェアは **立ち下がりエッジ = ビーム遮断** として打刻します。ライトオン設定の場合は通過の「終わり」を打刻してしまいます。
+
+### 2.3 配線
+
+```
+  12/24V電源(+) ──────────┬── センサー 茶(Vs+)
+                          │
+  12/24V電源(GND) ───┬────┴── センサー 青(0V)
+                     │
+                     └──────── ESP32 GND  ★共通GND必須
+                                │
+  センサー 黒(出力/NPN-OC) ─────┼──── ESP32 SENSOR_GPIO
+                                │        │
+                                │      [10kΩ]  プルアップ
+                                │        │
+                                └────── ESP32 3.3V
+```
+
+| 接続 | 内容 |
+|---|---|
+| センサー電源 | 12/24V 電源からセンサーの茶(+)・青(0V)へ |
+| 共通 GND | **12/24V 電源の GND と ESP32 の GND を必ず接続**(これがないと信号が成立しません) |
+| 信号線 | センサー黒(NPN 出力)→ ESP32 の `SENSOR_GPIO` |
+| プルアップ | `SENSOR_GPIO` ↔ 3.3V 間に 10kΩ(ファームは内部プルアップも有効化しますが、外付け 10kΩ を推奨。ケーブルが長い場合は 4.7kΩ 程度まで下げるとノイズに強くなります) |
+
+> **⚠ レベル変換の注意**
+> - **プルアップは必ず ESP32 の 3.3V へ**。12/24V や 5V へプルアップすると GPIO が壊れます。
+> - センサーによっては出力に **内部プルアップ(Vs へ)** を持つもの(プッシュプル/電圧出力型)があります。その場合は出力に Vs(12/24V)が現れるため直結禁止です。必ず「NPN オープンコレクタ(シンク)出力」であることをデータシートで確認するか、フォトカプラで絶縁してください(回路例は [[RPi-Direct-Sensor]] §2.3 と同じものが使えます)。
+> - 屋外・長距離配線ではフォトカプラ絶縁がノイズ・サージ対策としても有効です。
+
+### 2.4 XIAO ESP32C6 のピンと注意点
+
+| 項目 | 値 | 説明 |
+|---|---|---|
+| センサー入力 | **D1 = GPIO1** 推奨 | `#define SENSOR_GPIO 1` |
+| オンボード LED | GPIO15 (**active-low**) | `#define STATUS_LED_GPIO 15` + `#define LED_ACTIVE_LOW 1` |
+| アンテナ切替 | GPIO3 / GPIO14 | ファームウェアが起動時に自動設定。`USE_EXTERNAL_ANTENNA 1` で外部 u.FL アンテナを選択(GPIO3=Low で RF スイッチ有効、GPIO14=High で外部側) |
+
+屋外コースで RPi から距離がある場合は、外部アンテナ(u.FL 接続)への切替を推奨します。
+
+## 3. ソフトウェア(ファームウェア書き込み)
+
+### 3.1 PlatformIO 環境構築
+
+1. [VS Code](https://code.visualstudio.com/) をインストールし、拡張機能 **PlatformIO IDE** を追加(または `pip install platformio` で CLI のみでも可)。
+2. リポジトリの `firmware/` ディレクトリを PlatformIO プロジェクトとして開きます。
+
+`platformio.ini` には 2 つの env が定義されています。
+
+```ini
+[env:esp32dev]
+platform = espressif32
+board = esp32dev
+
+[env:seeed_xiao_esp32c6]
+platform = https://github.com/pioarduino/platform-espressif32/releases/download/55.03.39/platform-espressif32.zip
+board = seeed_xiao_esp32c6
+```
+
+> **なぜ pioarduino?** ESP32-C6 には Arduino core 3.x(ESP-IDF 5.x)が必要ですが、公式の `platformio/platform-espressif32` はこれを配布していません。コミュニティフォーク [pioarduino](https://github.com/pioarduino/platform-espressif32) の 55.03.39 タグ(Arduino core 3.3.9 / ESP-IDF 5.5.4)にピン留めしています。
+
+### 3.2 config.h の作成
+
+`firmware/src/config.h.example` を `firmware/src/config.h` にコピーして編集します(`config.h` は gitignore 済み。台毎に固有の値を持ちます)。
+
+| 設定項目 | 既定値(example) | 説明 |
+|---|---|---|
+| `SENSOR_ID` | `"start"` | このデバイスの役割。`"start"` または `"goal"`。**2 台で必ず別の値にする** |
+| `WIFI_SSID` | `"timemon-lan"` | 会場 WiFi(RPi のホットスポット / LAN)の SSID |
+| `WIFI_PASS` | `"changeme"` | WiFi パスワード |
+| `RPI_HOST` | `"192.168.50.1"` | RPi の IP。UDP 送信先・SNTP サーバ・設定取得先を兼ねる |
+| `RPI_UDP_PORT` | `9999` | トリガー / ハートビートの UDP ポート |
+| `RPI_HTTP_PORT` | `8080` | `GET /api/internal/sensor-config`(ロックアウト取得)用 HTTP ポート |
+| `SENSOR_GPIO` | `27` | 光電センサー出力を接続する GPIO(10kΩ プルアップ→3.3V)。立ち下がり=遮断 |
+| `STATUS_LED_GPIO` | `2` | 状態表示 LED の GPIO |
+| `DEFAULT_LOCKOUT_MS` | `800` | サーバから設定取得できなかった場合のデバウンスロックアウト(ms) |
+| `LED_ACTIVE_LOW` | (未定義=0) | LED が Low 点灯なら `1`(XIAO C6 オンボード LED は `1`) |
+| `USE_EXTERNAL_ANTENNA` | (未定義=0) | XIAO C6 で外部 u.FL アンテナを使うなら `1` |
+
+XIAO ESP32C6 用の設定例:
+
+```c
+#define SENSOR_ID "goal"
+#define WIFI_SSID "timemon-lan"
+#define WIFI_PASS "********"
+#define RPI_HOST "192.168.50.1"
+#define RPI_UDP_PORT 9999
+#define RPI_HTTP_PORT 8080
+#define SENSOR_GPIO 1          // D1 (GPIO1)
+#define STATUS_LED_GPIO 15     // オンボードLED
+#define LED_ACTIVE_LOW 1       // Low点灯
+#define USE_EXTERNAL_ANTENNA 0 // 1=外部u.FLアンテナ
+#define DEFAULT_LOCKOUT_MS 800
+```
+
+### 3.3 ビルドと書き込み
+
+USB でボードを接続し、`firmware/` ディレクトリで:
+
+```sh
+# ESP32 DevKit
+pio run -e esp32dev -t upload
+
+# XIAO ESP32C6
+pio run -e seeed_xiao_esp32c6 -t upload
+```
+
+シリアルポートが複数ある場合は `--upload-port COM5` 等で指定します。
+
+### 3.4 シリアルモニタ
+
+```sh
+pio device monitor -b 115200
+```
+
+正常起動時のログ例:
+
+```
+[wifi] connected, ip=192.168.50.23 boot_id=1234567890
+[sync] clock synced
+[config] lockout_ms=800
+[trigger] seq=1 ts=1720000000000000
+```
+
+## 4. 運用
+
+### 4.1 起動シーケンスと LED ステータス
+
+起動フロー: **WiFi 接続 → SNTP 同期(chrony@RPi)→ ロックアウト設定取得 → 就緒**。時刻同期が完了するまでトリガー送信は禁止されます。
+
+| LED | 状態 |
+|---|---|
+| 速い点滅(約 4Hz) | WiFi 接続中 / WiFi 切断からの再接続中 |
+| 点滅(約 2.5Hz) | SNTP 時刻同期の待機中 |
+| **点灯(常時)** | **就緒**(時刻同期済み・トリガー送信可) |
+| 消灯 | SNTP 同期失敗(次の再同期まで打刻不能 → §4.3 参照) |
+
+バッテリー交換などで ESP32 が再起動しても、操作なしで自動復帰します(WiFi 再接続 → SNTP 再同期 → LED 点灯)。
+
+### 4.2 start / goal 2 台の設置
+
+1. 2 台それぞれに `SENSOR_ID "start"` / `"goal"` のファームウェアを書き込む。
+2. スタートライン・ゴールラインに光電センサーを設置し、車両のボディ(ノーズ)が確実にビームを横切る高さに調整。
+3. 両方の LED が点灯(就緒)していることを確認。
+4. 管理画面のセンサー状態表示(`sensor_status`: 最終受信時刻・ロス率)でハートビートが 5 秒毎に届いていることを確認。
+
+デバウンスロックアウト(既定 800ms)は起動時に `GET /api/internal/sensor-config` でサーバから取得されます。管理画面で変更した場合、反映にはデバイスの再起動が必要です。
+
+### 4.3 トラブルシュート
+
+| 症状 | 確認・対処 |
+|---|---|
+| LED が速い点滅のまま(WiFi 不達) | SSID / パスワードのタイプミス、RPi ホットスポットの起動、電波強度(XIAO C6 は外部アンテナ切替を検討)。2.4GHz 帯であること |
+| LED が消灯(SNTP 失敗) | RPi で chrony が動作しているか(`chronyc tracking`)、chrony の `allow` にセンサーのサブネットが含まれるか、`RPI_HOST` が正しいか。**同期失敗のまま放置すると打刻されない**(再同期は 1 時間毎)ので、シリアルモニタで `[sync] clock synced` を確認して再起動するのが早い |
+| トリガー不発 | ①LED が点灯(就緒)か ②配線: プルアップが 3.3V か、共通 GND があるか ③センサーがダークオン設定か(遮ると出力が Low になるかテスターで確認) ④`SENSOR_GPIO` の番号が実配線と一致するか ⑤サーバ側: `timemon` が UDP :9999 で待受けているか、`tools/sensor-sim.py trigger start` で疎通確認 |
+| 多重検知(1 台で複数トリガー) | ロックアウト(既定 800ms)内のエッジは破棄されるのが正常。それでも多重になる場合はロックアウトを延長、またはセンサー光軸の調整(ミラーや車体の隙間で複数回遮断されていないか) |
+| 設定取得失敗ログ `[config] fetch failed` | `RPI_HTTP_PORT` がサーバの待受ポートと一致するか。失敗時は `DEFAULT_LOCKOUT_MS` で動作を継続するので致命的ではない |
+
+## 5. プロトコル仕様(要点)
+
+UDP :9999、1 パケット 1 JSON オブジェクト(実装の正: `internal/timing/timing.go` / `firmware/src/main.cpp`)。
+
+```jsonc
+// トリガー (3連送50ms間隔、同一内容)
+{"type":"trigger","sensor_id":"start","boot_id":123456789,"seq":1,"timestamp_us":1720000000000000}
+// ハートビート (5秒毎)
+{"type":"hb","sensor_id":"goal","boot_id":123456789,"seq":42,"ntp_offset_ms":0.4}
+```
+
+| フィールド | 説明 |
+|---|---|
+| `sensor_id` | `"start"` \| `"goal"` |
+| `boot_id` | 起動毎の乱数(uint32 範囲)。再起動検知と重複排除キーの一部 |
+| `seq` | 増分カウンタ。トリガーと hb は独立カウンタでよい |
+| `timestamp_us` | 遮断エッジの打刻(μs、chrony 時刻系=サーバのウォールクロック) |
+| `ntp_offset_ms` | ハートビートのみ。時刻同期オフセットの目安(参考情報、0 可) |
+
+- 重複排除キーはトリガーの `(sensor_id, boot_id, seq)`。3 連送のうち 2 通目以降はサーバが黙って捨てます(1 パケット欠損しても計測が失われない冗長化)。
+- 不正 JSON・未知 `type` はサーバ側で黙って破棄されます。
+- 開発時はデバイスなしで `tools/sensor-sim.py` により同一プロトコルの打刻を模擬できます。
+
+```sh
+python tools/sensor-sim.py trigger start   # start打刻を3連送
+python tools/sensor-sim.py run 83.456      # start→83.456秒後→goal
+python tools/sensor-sim.py hb              # ハートビート送出ループ
+```

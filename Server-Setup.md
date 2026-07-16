@@ -1,0 +1,142 @@
+サーバーのビルド・起動・常駐化(systemd)・リバースプロキシ/Cloudflare設定をまとめたページです。全体像は [[Home]]、運用の流れは [[Event-Guide]] を参照してください。
+
+## ビルド
+
+Go 1.22+ が必要です。外部依存は `modernc.org/sqlite`(CGO不要)と `github.com/skip2/go-qrcode` のみ。
+
+```sh
+go build ./cmd/timemon
+```
+
+本番機(Raspberry Pi等、arm64)向けクロスビルド:
+
+```sh
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath \
+  -ldflags "-s -w -X main.version=$(git rev-parse --short HEAD)" \
+  -o timemon-linux-arm64 ./cmd/timemon
+```
+
+CIが `linux/amd64` `linux/arm64` の両方をビルドし、タグ push (`v*`) 時にGitHub Releaseへ添付します。詳細は [[CI]]。
+
+## CLIフラグ
+
+`cmd/timemon/main.go` で定義されています。
+
+| フラグ | デフォルト | 説明 |
+|---|---|---|
+| `-addr` | `:8080` | HTTP待受アドレス。数字のみ(例 `8080`)を渡すと `:8080` に正規化される |
+| `-udp` | `:9999` | センサーUDP待受アドレス(ESP32からのtrigger/heartbeat受信) |
+| `-db` | `./event.sqlite3` | イベントDBファイルパス。拡張子を省略すると `.sqlite3` が自動付与される。無ければ起動時に自動作成 |
+| `-base-url` | (自動検出) | 外部から見えるベースURL。Setup URL・QRコード・ログインURL生成に使用。省略時は `-addr` のホスト部を使うか、LAN IPをUDP経由(実際のパケット送信はしない)で自動検出して `http://<IP>:<port>` を組み立てる |
+
+起動例:
+
+```sh
+./timemon-linux-arm64 -addr 8080 -udp :9999 -db /var/lib/timemon/event.sqlite3 \
+  -base-url https://timemon.example.org
+```
+
+## 初回セットアップ
+
+DBに運営(admin)ロールのドライバーが1人も存在しない状態で起動すると、`web.NewServer` が一度限りのセットアップトークンを生成し、起動ログに出力します。
+
+```
+Setup URL: http://192.168.1.10:8080/setup?t=<token>
+```
+
+このURLを開き、イベント名・計測ルール(センサー/手計測、PTペナルティ、参加登録モード等)・換算係数・排気量クラス・ドライバー区分/駆動方式クラス・最初の運営者を入力して送信すると、
+
+1. イベント行 (`events` テーブル、`status='active'`) とクラス定義がシードされる
+2. 入力した運営者が `role='admin'` のドライバーとして作成される
+3. この端末にセッションCookie (`tm_session`) が発行され、`/admin` へ遷移する
+4. セットアップトークンは即座に失効する(以後 `/setup` は運営が1人以上いる間、常に404)
+
+## systemd サービス化
+
+`/etc/systemd/system/timemon.service` の例:
+
+```ini
+[Unit]
+Description=timemon gymkhana time monitor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=timemon
+Group=timemon
+WorkingDirectory=/opt/timemon
+ExecStart=/opt/timemon/timemon-linux-arm64 -addr 8080 -udp :9999 -db /var/lib/timemon/event.sqlite3 -base-url https://timemon.example.org
+Restart=always
+RestartSec=2
+# 会場LANでの直接HTTPログインを許容するため80/443へのbindは行わない(前段のプロキシ/Tunnelが終端)
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now timemon
+```
+
+### DBとバックアップの配置
+
+- DBファイル(`-db` で指定したパス)と、その隣に自動作成される `snapshots/` ディレクトリを同じ永続ボリュームに置く。
+- サーバーは1時間毎に `VACUUM INTO` で `snapshots/{unix秒}.sqlite3` へ一貫性のあるスナップショットを書き出す(`cmd/timemon/main.go` の `vacuumLoop`)。アプリ自身が持つバックアップ機能はこれのみで、世代管理・外部への転送は行わない。
+- `snapshots/` ディレクトリを Nextcloud クライアント等で外部同期するのが想定運用(アプリ外のレイヤー)。イベント当日はディスク容量とスナップショット転送先の空き容量を事前に確認しておく。
+
+### ログの確認
+
+```sh
+journalctl -u timemon -f          # リアルタイム追跡
+journalctl -u timemon --since today
+```
+
+Setup URL・センサーのペアリングエラー・orphan警告などは標準出力/標準エラーへ出るため、`journalctl` でそのまま確認できます。
+
+## リバースプロキシ
+
+`/api/stream` はSSE(Server-Sent Events)です。プロキシ側でレスポンスバッファリングを無効化しないと、イベントがクライアントに届かない、または大幅に遅延します。
+
+### nginx
+
+```nginx
+location /api/stream {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_buffering off;
+    proxy_read_timeout 1h;
+    proxy_set_header Connection '';
+    proxy_http_version 1.1;
+}
+
+location / {
+    proxy_pass http://127.0.0.1:8080;
+}
+```
+
+### Caddy
+
+```caddyfile
+timemon.example.org {
+    reverse_proxy 127.0.0.1:8080 {
+        flush_interval -1
+    }
+}
+```
+
+`flush_interval -1` で即時フラッシュ(バッファリングなし)になります。
+
+## Cloudflare設定の確認ポイント
+
+サーバー自身が `Cache-Control` を出し分けています(`internal/web/middleware.go` の `withCacheControl`)。Cloudflare(CDN/Tunnel)は**オリジンのヘッダーを尊重する**設定にしてください。独自のCache Rule/Page Ruleでこれを上書きしないよう注意が必要です。
+
+| パス | オリジンが返すヘッダー | Cloudflare側で確認すること |
+|---|---|---|
+| HTML(`/` `/ranking` `/admin` 等)・`/api/*`(icon除く) | `Cache-Control: no-store` | エッジでキャッシュしない設定になっていること |
+| `/api/drivers/{id}/icon`, `/api/vehicles/{id}/icon` | `Cache-Control: no-cache` + `ETag` | 再検証(revalidate)は許可、無条件キャッシュはしない。ETag再検証リクエストがオリジンまで通ること |
+| `/static/*` | `Cache-Control: public, max-age=604800`(7日) | エッジキャッシュ推奨。埋め込みアセットはバイナリと一緒にバージョン管理されているため、更新時はバイナリ再デプロイでキャッシュキーが変わる前提 |
+| `GET /api/stream` (SSE) | `Content-Encoding: gzip`, `X-Accel-Buffering: no` | Cloudflareのバッファリング・タイムアウト設定でSSE接続が途中で切られないこと(長時間接続を許可する設定、Timeoutを十分長く) |
+
+`/admin` と `/api/admin/*` は Cloudflare Access 等のインフラ側アクセス制御を追加で設定することを推奨します(アプリ内の認証はLAN直アクセスにも効く本命の防御ですが、経路防御として二重化する設計です)。
