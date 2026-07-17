@@ -5,7 +5,7 @@
 - **パスワードレス**。登録・運営登録時に `crypto/rand` で24バイトのランダムトークンを生成し base64url エンコード(32文字)した値をログイン鍵として使う。DBには平文保存(システム発行の使い捨て値でありユーザーの使い回しパスワードとは別物、という設計判断。`internal/store/schema.go` のコメント参照)。
 - `GET /a/{token}` にアクセスするとトークンをドライバーに解決し、セッションCookie **`tm_session`**(値=トークンそのもの)を発行して `/mypage` へ302。Cookieは `HttpOnly` + `SameSite=Lax`、`Secure` 属性は接続がTLS(`r.TLS != nil` または `X-Forwarded-Proto: https`)のときのみ付与 — 会場LANの素のHTTPでもログインできるようにするため。有効期限は未設定(ブラウザセッションCookie)。トークン不一致は一律404(存在秘匿)。
 - ロール: `user` / `admin`。運営APIは `withAuth`(認証)+ role=admin 判定の合成ミドルウェア `withAdmin` で保護。ロールはDB属性なので剥奪は即時有効。最後のadminの剥奪は409。
-- **緊急管理者トークン**: セットアップ済みDBでは起動ごとに緊急管理者トークンを生成し起動ログに出力(`Emergency admin URL ...`)。`/a/{token}` とCookie解決の両方で、DBのトークンに一致しない場合のフォールバックとして照合される。**プロセス生存中は常時有効**(再起動でローテーション)で、通るとドライバー行を持たない合成Driver(`emergency-admin`, ID=0, role=admin)になる。全運営のログインURL紛失など「誰も運営としてログインできない」状態からの復旧用(起動ログを読める人=サーバー管理者はDB直編集と同等の権限を既に持つ、という設計判断)。詳細は [[Server-Setup]] の「緊急管理者ログイン」参照。
+- **緊急管理者トークン**: セットアップ済みDBでは起動ごとに緊急管理者トークンを生成し起動ログに出力(`Emergency admin URL ...`)。`/a/{token}` とCookie解決の両方で、DBのトークンに一致しない場合のフォールバックとして照合される。**プロセス生存中は常時有効**(再起動でローテーション)で、通るとドライバー行を持たない合成Driver(`emergency-admin`, ID=0, role=admin)になる。全運営のログインURL紛失など「誰も運営としてログインできない」状態からの復旧用(起動ログを読める人=サーバー管理者はDB直編集と同等の権限を既に持つ、という設計判断)。**権限はユーザー管理のみに制限**: `withAdmin` は緊急管理者を一律403で拒否し(default-deny)、`withUserAdmin` でラップされたユーザー管理4ルート(一覧・作成・再発行・ロール変更、下表で A\* 表記)だけが通る。SSEの `orphan` トピックも除外。`/admin` 画面もユーザタブのみ表示される。詳細は [[Server-Setup]] の「緊急管理者ログイン」参照。
 - **CSRF対策**: 専用トークンではなく `Sec-Fetch-Site` ヘッダー検査方式(`withCSRFGuard`)。POST/PUT/DELETEで、ヘッダー値が `cross-site` または `same-site` の場合のみ403。ヘッダーが無い場合(curl等の非ブラウザクライアント・古いブラウザ)や `same-origin`/`none` は許可 — CSRFはブラウザ経由の攻撃なのでこれで目的を満たし、運用スクリプトを妨げない。
 - **レート制限**: クライアントIP単位のトークンバケット、**10リクエスト/10秒**(`internal/web/ratelimit.go`)。IPは `CF-Connecting-IP` ヘッダー優先、無ければ `RemoteAddr`。対象は `POST /api/register`、`GET /a/{token}`、`/api/mypage/*` 全般。超過時は429。
 - **アイコン**: 受信Base64を `image/jpeg` としてデコード検証 → 128x128にリサイズ(標準ライブラリのみのnearest-neighbor)→ JPEG品質85で再エンコードしてBLOB保存(`internal/web/icon.go`)。
@@ -22,7 +22,7 @@
 
 ## ルート一覧
 
-認証列: 公開 = 誰でも / U = ログイン必須(`withAuth`) / A = 運営(`withAdmin`) / RL = レート制限 / CSRF = `Sec-Fetch-Site` 検査。
+認証列: 公開 = 誰でも / U = ログイン必須(`withAuth`) / A = 運営(`withAdmin`、緊急管理者は403) / A\* = 運営+緊急管理者可(`withUserAdmin`) / RL = レート制限 / CSRF = `Sec-Fetch-Site` 検査。
 
 ### ページ
 
@@ -51,7 +51,7 @@
 
 | メソッド/パス | 認証 | 概要 |
 |---|---|---|
-| `GET /api/stream?topics=…` | 公開(`orphan`のみ運営限定) | SSE。トピックはカンマ区切りで指定、未知のトピック名は黙って無視 |
+| `GET /api/stream?topics=…` | 公開(`orphan`のみ運営限定、緊急管理者も除外) | SSE。トピックはカンマ区切りで指定、未知のトピック名は黙って無視 |
 
 ### 公開スナップショット/読み取りAPI
 
@@ -119,11 +119,11 @@
 
 | メソッド/パス | 認証 | 概要 |
 |---|---|---|
-| `GET /api/admin/users` | A | ユーザー一覧(role・main_vehicle含む) |
-| `POST /api/admin/users` | A・CSRF | 運営代理登録(名前・区分のみ)→ `login_url` 返却 |
+| `GET /api/admin/users` | A\* | ユーザー一覧(role・main_vehicle含む) |
+| `POST /api/admin/users` | A\*・CSRF | 運営代理登録(名前・区分のみ)→ `login_url` 返却 |
 | `PUT /api/admin/users/{id}` | A・CSRF | リネーム・区分変更 |
-| `POST /api/admin/users/{id}/reissue` | A・CSRF | トークン再発行(旧URL即失効)→ 新 `login_url` + QR |
-| `PUT /api/admin/users/{id}/role` | A・CSRF | ロール変更(最後のadmin剥奪は409) |
+| `POST /api/admin/users/{id}/reissue` | A\*・CSRF | トークン再発行(旧URL即失効)→ 新 `login_url` + QR |
+| `PUT /api/admin/users/{id}/role` | A\*・CSRF | ロール変更(最後のadmin剥奪は409) |
 | `POST /api/admin/users/{id}/icon` | A・CSRF | ユーザーアイコン変更 |
 | `POST /api/admin/vehicles` | A・CSRF | 車両追加 |
 | `PUT /api/admin/vehicles/{id}` | A・CSRF | 諸元編集(順位・CSVへ即時反映) |
