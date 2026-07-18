@@ -37,15 +37,9 @@ go test -race -count=1 ./...
 - version文字列はタグpushなら `refs/tags/` のタグ名、それ以外はコミットSHAの先頭8文字。バイナリ起動時のログ(`timemon <version> listening on ...`)に埋め込まれる。
 - 成果物 `timemon-linux-amd64` / `timemon-linux-arm64` はArtifactとして30日保持。
 
-### firmware
+### firmware(CI対象外)
 
-ESP32ファームウェアのビルド検証。`dorny/paths-filter` で `firmware/**` に変更があった場合のみ実際にビルドする(変更が無ければ各ステップをスキップして成功扱い)。
-
-- Python 3.12 + PlatformIO をインストール
-- `config.h.example` を `config.h` にコピー(実物の `config.h` はWiFi認証情報等を含むためgitignore)
-- `pio run` で全env(`esp32dev` / `seeed_xiao_esp32c6` の2ボード。start/goalの区別は `config.h` の `SENSOR_ID` で行うためenvは分かれていない)をビルドし、`firmware/.pio/build/*/firmware.bin` をArtifact化(30日保持)
-
-ファームウェア自体の書き込み・設定手順は [[Sensor-Device]] を参照。
+ESP32ファームウェア(`firmware/`)のCIビルドは**意図的に行わない**。実機センサーがまだ手元に無く検証できないため、ハードウェア検証が可能になるまでCI対象外とする(以前は PlatformIO による全envビルドのジョブがあったが撤去済み)。書き込み・設定手順は [[Sensor-Device]] を参照。
 
 ### release(needs: verify, build)
 
@@ -67,4 +61,4 @@ git push origin v1.2.3
 - **Goバージョン更新**: `go.mod` の `go` ディレクティブを上げれば、CIは `go-version-file: go.mod` 経由で自動追従する。ワークフロー側の変更は不要。
 - **ビルドターゲット追加**(例: windows/amd64): buildジョブの `strategy.matrix` に軸を追加し、`GOOS`/`GOARCH` とバイナリ名の組み立てを合わせて変更する。releaseジョブは `timemon-linux-*` のglobでコピーしているため、命名を変える場合は `Flatten release assets` ステップのパターンも更新すること。
 - **チェック追加**(lint等): verifyジョブにステップを足す。外部依存を増やさない方針(リポジトリの開発ルール)との整合に注意。
-- **firmwareのenv追加**: `firmware/platformio.ini` にenvを足せば `pio run` が全envをビルドするため、ワークフロー変更は不要。
+- **firmwareのCI復活**: 実機での検証体制が整ったら、PlatformIO(`pio run`)で全envをビルドするジョブを再追加する(`dorny/paths-filter` で `firmware/**` 変更時のみ実行し、`config.h.example` を `config.h` にコピーしてからビルドする構成だった)。

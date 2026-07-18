@@ -66,7 +66,7 @@ defaults.json         イベント作成フォームの初期値(embed。実行D
 | `registration_mode` | TEXT | `'public'` \| `'staff'` |
 | `registration_open` | INTEGER(bool) | 受付中フラグ |
 | `queue_self_entry` | INTEGER(bool) | 参加者のキュー自己投入可否 |
-| `max_course_time_sec` | INTEGER | コースタイム上限(超過は表示上の赤警告のみ) |
+| `max_course_time_sec` | INTEGER | コースタイム上限(default 300)。超過は表示上の赤警告のほか、未割当走行中(孤児スタート)の失効判定にも使用 |
 | `sensor_lockout_ms` | INTEGER | センサーデバウンスロックアウト(ESP32が起動時に取得) |
 | `coefficients` | TEXT(JSON) | 換算係数 `{turbo_gasoline, turbo_diesel, rotary, supercharger}` |
 | `displacement_classes` | TEXT(JSON) | 排気量クラス定義 `[{label, max_cc}]`(max_cc=null は無制限受け皿) |
@@ -139,7 +139,7 @@ defaults.json         イベント作成フォームの初期値(embed。実行D
 |---|---|---|
 | `id` | INTEGER PK | |
 | `event_id` | INTEGER FK→events | |
-| `driver_id` / `vehicle_id` | INTEGER FK、NULL可 | NULL=未割当ログ(orphan警告対象) |
+| `driver_id` / `vehicle_id` | INTEGER FK、NULL可 | NULL=未割当ログ(孤児トリガーの自動ペアリングで生成。ランキング・直近リザルト対象外、割当で算入) |
 | `raw_ms` | INTEGER | 計測タイム(ms、切り捨て) |
 | `pt_count` | INTEGER | |
 | `is_mc` | INTEGER(bool) | ミスコース |
@@ -211,7 +211,7 @@ flowchart TD
 1. ESP32が発火瞬間を自機で打刻し UDP 3連送 → `internal/timing` が受信
 2. `(sensor_id, boot_id, seq)` で重複排除し、全件を `sensor_events` に保存
 3. FIFOペアリング: start→READY最古の車に打刻 / goal→走行中最古の車を確定し `logs` へ(source=sensor)
-4. 対応する車がいなければ `orphan` トピックへ警告(運営がログタブから救済)
+4. READY車がいないstartトリガーは「未割当走行中」(orphan run、メモリ上のFIFO)として保持。走行中の車がいないgoalトリガーは最古の未割当走行中とペアリングされ**未割当ログ**(driver/vehicle NULL)を生成。運営は出走タブからキュー先頭の割当(adopt)や破棄ができ、`max_course_time_sec` 超過で失効。ペアリング対象が何も無いgoalトリガーのみ `orphan` トピックへ警告(運営がログタブから割当・削除で解消)
 5. ログ確定 → snapshot再生成 → SSEで全クライアントへ
 
 手計測モードでは打刻がESP32ではなく運営(または本人)のボタン操作+クライアント補正時刻(`client_ms`)になるだけで、3以降は同じ。詳細な時刻同期の考え方は [[Timing-Accuracy]] を参照。

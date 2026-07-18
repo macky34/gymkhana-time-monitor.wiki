@@ -112,6 +112,8 @@
 | `POST /api/admin/course/{id}/undo-goal` | A・CSRF | ゴール取消(確定演出の猶予中のみ。生成済みログを削除して走行継続に復帰、猶予経過後は409) |
 | `PUT /api/admin/course/{id}/pt` | A・CSRF | PT加減 `{"delta":±1}`(0未満ガード)→ `{"pt_count":N}` |
 | `PUT /api/admin/course/{id}/mc` | A・CSRF | ミスコース予約トグル → `{"mc_flag":bool}` |
+| `POST /api/admin/course/adopt-orphan` | A・CSRF | 未割当走行中(孤児スタート)にキュー先頭を割当 `{"orphan_id":N}`。センサー打刻をそのままスタート時刻として on_course 化。消費/失効済みIDやキュー先頭の競合は409 |
+| `DELETE /api/admin/course/orphan-runs/{id}` | A・CSRF | 未割当走行中エントリの破棄(センサー誤反応・スタート位置ミス用。ログ生成なし、生トリガーは `sensor_events` に残る)。消費/失効済みは409 |
 | `POST /api/admin/queue` | A・CSRF | キュー追加 `{driver_id, vehicle_id}`(waiting重複409) |
 | `PUT /api/admin/queue/{id}` | A・CSRF | 並び替え `{"position": 実数}`(隣接positionの中点を送る方式) |
 | `DELETE /api/admin/queue/{id}` | A・CSRF | 出走中止(waitingから除外) |
@@ -140,7 +142,9 @@
 | `POST /api/admin/logs` | A・CSRF | 手動ログ追加(`timestamp_ms` 省略時は現在時刻、source=manual) |
 | `PUT /api/admin/logs/{id}` | A・CSRF | ログ編集(走者/車両/raw/PT/MC → `edited_at` 更新) |
 | `DELETE /api/admin/logs/{id}` | A・CSRF | 論理削除 |
-| `PUT /api/admin/logs/{id}/assign` | A・CSRF | 未割当ログへの走者・車両割当 |
+| `PUT /api/admin/logs/{id}/assign` | A・CSRF | 未割当ログへの走者・車両割当(対応する `orphan` 警告は自動クリア) |
+| `DELETE /api/admin/orphans/{id}` | A・CSRF | `orphan` トピックの警告1件を消す(メモリ上の警告のみ。ログ・生トリガーには触れない) |
+| `DELETE /api/admin/orphans` | A・CSRF | `orphan` トピックの警告を全消去 |
 | `GET /api/admin/export?type=ranking\|combination\|logs` | A | CSVエクスポート(UTF-8 BOM付き、ランキングと同じフィルタクエリ対応) |
 | `GET /api/admin/sensors` | A | センサー状態の現在値(`sensor_status` スナップショットと同形) |
 
@@ -165,7 +169,7 @@
 | `on_course` | コース上車両の配列(`queue_id`, driver, vehicle, `t_start_us`(null=READY), `pt_count`, `mc_flag`, `finish`(確定演出中のみ)) | 出走/打刻/PT/MC/確定/取消 / 公開 |
 | `queue` | waiting行の配列(position順) | 追加/削除/並替/消費 / 公開 |
 | `sensor_status` | センサー毎の `last_seen_ms` / `loss_rate` / `ntp_offset_ms` | ハートビート受信毎 / 公開 |
-| `orphan` | 未割当ログ・孤児トリガーの警告配列 | 発生時 / **運営限定** — 唯一 `isAdmin(r)` チェックが入るトピック(非adminが指定しても黙って除外) |
+| `orphan` | `{"items":[...],"runs":[...]}` — `items`=警告配列(`id`, `kind`, `at_ms`, `detail`, `log_id`(未割当ログ警告のみ))、`runs`=未割当走行中(ゴール待ちの孤児スタート)の配列(`orphan_id`, `t_start_us`, `at_ms`)。いずれもメモリ上の状態でサーバー再起動で消える | 発生・解消・破棄・割当時 / **運営限定** — 唯一 `isAdmin(r)` チェックが入るトピック(非adminが指定しても黙って除外) |
 | `settings` | イベント設定の公開サブセット | 運営が設定変更時 / 公開 |
 | `time` | `{"server_ms": ...}` | **25秒毎**(keep-alive兼務。クライアントは `offset = server_ms - Date.now()` で時刻同期) / 公開 |
 | `directory` | `{"rev": N}` — ユーザー/車両マスタ(アイコン含む)が変わったことを知らせる変更カウンタ。中身は載せず「REST再取得のトリガー」専用。プロセス再起動で0にリセットされる(購読側は値の変化のみを見る) | ユーザー/車両/紐づけ/アイコン変更時 / 公開 |
@@ -187,7 +191,8 @@ ESP32(start/goal各1台)がサーバーの `UDP :9999`(`-udp` フラグで変更
 
 - `sensor_id`: `"start"` | `"goal"`(ファームの `config.h` で焼き分け)。`boot_id`: 起動毎の乱数。`seq`: トリガー用とハートビート用で独立のカウンタ。
 - 重複排除キーは `(sensor_id, boot_id, seq)`(`sensor_events` テーブルの UNIQUE 制約)。3連送の重複はこのキーで排除され、**全トリガーがまず `sensor_events` に保存されてから**ペアリングされる(ペアリング失敗時のセーフティネット)。
-- ペアリングはFIFO: startトリガー → on_courseのうちスタート未打刻の最古の車へ打刻。goalトリガー → スタート済みの最古の車に紐づけてログ生成。対応する車が無ければ「孤児トリガー」として `orphan` トピックへ警告。
+- ペアリングはFIFO: startトリガー → on_courseのうちスタート未打刻の最古の車へ打刻。goalトリガー → スタート済みの最古の車に紐づけてログ生成。
+- **孤児トリガーの自動ペアリング**: スタート未打刻の車がいないstartトリガーは「未割当走行中」(orphan run)としてメモリ上のFIFOに保持され、(a) 走行中の車がいないgoalトリガーと自動ペアリングされて**未割当ログ**(driver/vehicle NULL、ランキング・直近リザルト対象外)を生成するか、(b) 運営が `POST /api/admin/course/adopt-orphan` でキュー先頭を割り当てるか、(c) `DELETE /api/admin/course/orphan-runs/{id}` で破棄されるまで残る。`max_course_time_sec` を超えてゴールが来ないエントリは失効し警告化。goalトリガーはペアリング対象が何も無い場合のみ「ゴールセンサー反応 HH:MM:SS — 走行中の車両なし」警告になる(startトリガーの即時警告は存在しない)。
 - タイムスタンプはESP32側の打刻(SNTPでサーバーのchronyに同期した時刻系)なので、無線遅延・再送・順序入替は計測誤差にならない。
 - ハートビートの `ntp_offset_ms` は現行ファームウェアでは常に `0.0` 固定送信(実測未実装、サーバー側も表示用の参考値扱い)。
 - 不正なJSON・未知の `type` は黙って破棄(ログ出力のみ)。
