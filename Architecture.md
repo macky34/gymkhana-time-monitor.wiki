@@ -34,7 +34,7 @@ internal/web/         HTTP層。ルート表(server.go)、認証・CSRF・RL・
                       キャッシュ制御ミドルウェア(middleware.go)、ページ配信
                       (pages.go, テーブル駆動)、全RESTハンドラ(admin_*.go,
                       my.go, archive.go 等)、コース状態機械(course_manager.go)
-                      とコース/キュー運営操作(admin_course.go/admin_queue.go)、
+                      とコース/出走待ち列運営操作(admin_course.go/admin_queue.go)、
                       SSE再配信ラッパー(publish.go)、監査(audit.go)
 web/templates/        画面HTML(1画面1ファイル、embed)
 web/static/           app.css/app.js(共有スタイル・共有JSヘルパー),
@@ -65,7 +65,7 @@ defaults.json         イベント作成フォームの初期値(embed。実行D
 | `heat_ranking` | INTEGER(bool) | ヒート別ランキングの有効化 |
 | `registration_mode` | TEXT | `'public'` \| `'staff'` |
 | `registration_open` | INTEGER(bool) | 受付中フラグ |
-| `queue_self_entry` | INTEGER(bool) | 参加者のキュー自己投入可否 |
+| `queue_self_entry` | INTEGER(bool) | 参加者の出走待ち列自己投入可否 |
 | `max_course_time_sec` | INTEGER | コースタイム上限(default 300)。超過は表示上の赤警告のほか、未割当走行中(孤児スタート)の失効判定にも使用 |
 | `sensor_lockout_ms` | INTEGER | センサーデバウンスロックアウト(ESP32が起動時に取得) |
 | `coefficients` | TEXT(JSON) | 換算係数 `{turbo_gasoline, turbo_diesel, rotary, supercharger}` |
@@ -117,7 +117,7 @@ defaults.json         イベント作成フォームの初期値(embed。実行D
 |---|---|---|
 | `driver_id` + `vehicle_id` | 複合PK、各FK | 紐づけ管理専用。ランキング集計には使わない(集計はlogsの組み合わせ基準) |
 
-### queue — 出走キュー+コース状態(イベントに属する。状態機械の実体)
+### queue — 出走待ち列+コース状態(イベントに属する。状態機械の実体)
 
 | カラム | 型 | 説明 |
 |---|---|---|
@@ -211,7 +211,7 @@ flowchart TD
 1. ESP32が発火瞬間を自機で打刻し UDP 3連送 → `internal/timing` が受信
 2. `(sensor_id, boot_id, seq)` で重複排除し、全件を `sensor_events` に保存
 3. FIFOペアリング: start→READY最古の車に打刻 / goal→走行中最古の車を確定し `logs` へ(source=sensor)
-4. READY車がいないstartトリガーは「未割当走行中」(orphan run、メモリ上のFIFO)として保持。走行中の車がいないgoalトリガーは最古の未割当走行中とペアリングされ**未割当ログ**(driver/vehicle NULL)を生成。運営は出走タブからキュー先頭の割当(adopt)や破棄ができ、`max_course_time_sec` 超過で失効。ペアリング対象が何も無いgoalトリガーのみ `orphan` トピックへ警告(運営がログタブから割当・削除で解消)
+4. READY車がいないstartトリガーは「未割当走行中」(orphan run、メモリ上のFIFO)として保持。走行中の車がいないgoalトリガーは最古の未割当走行中とペアリングされ**未割当ログ**(driver/vehicle NULL)を生成。運営は出走タブから出走待ち列先頭の割当(adopt)や破棄ができ、`max_course_time_sec` 超過で失効。ペアリング対象が何も無いgoalトリガーのみ `orphan` トピックへ警告(運営がログタブから割当・削除で解消)
 5. ログ確定 → snapshot再生成 → SSEで全クライアントへ
 
 手計測モードでは打刻がESP32ではなく運営(または本人)のボタン操作+クライアント補正時刻(`client_ms`)になるだけで、3以降は同じ。詳細な時刻同期の考え方は [[Timing-Accuracy]] を参照。

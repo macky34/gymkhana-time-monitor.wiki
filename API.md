@@ -80,7 +80,7 @@
 
 | メソッド/パス | 認証 | 概要 |
 |---|---|---|
-| `POST /api/register` | 公開・RL・CSRF | 参加登録(車両は新規作成 or 既存への相乗り)→ Set-Cookie。受付停止中(`staff`モード/`registration_open=false`/アクティブイベント無し)は403 |
+| `POST /api/register` | 公開・RL・CSRF | 参加登録(車両は新規作成 or 既存への相乗り)→ Set-Cookie。レスポンスは`{driver_id, vehicle_id}`(+新規車両の号車番号が重複していれば`number_warning:true`)。受付停止中(`staff`モード/`registration_open=false`/アクティブイベント無し)は403。車両アイコンはこのAPI自体では受け付けず、レスポンスの`vehicle_id`を使ってクライアントが`POST /api/mypage/vehicles/{id}/icon`へ追加でアップロードする(登録直後は新規車両とのエントリ紐づけ・セッションCookieが既に成立しているため認可を通る) |
 
 ### マイページ(参加者本人)
 
@@ -95,26 +95,27 @@
 | `POST /api/mypage/vehicles/{id}/icon` | U・RL・CSRF | 自分が紐づく車両のアイコン変更 |
 | `PUT /api/mypage/vehicles/{id}` | U・RL・CSRF | 自分が紐づく車両の編集(車両名・エンジン種別・排気量・過給・駆動クラス)。**号車番号はリクエストに含めても無視され現状維持**(運営専管項目。`/api/admin/vehicles/{id}`のみ変更可) |
 | `PUT /api/mypage/main-vehicle` | U・RL・CSRF | メイン車両変更 |
-| `POST /api/mypage/queue` | U・RL・CSRF | キュー自己投入(末尾、メイン車両)。`queue_self_entry` 無効時403、既にwaiting中は409 |
+| `POST /api/mypage/queue` | U・RL・CSRF | 出走待ち列自己投入(末尾、メイン車両)。`queue_self_entry` 無効時403、既にwaiting中は409 |
 | `DELETE /api/mypage/queue` | U・RL・CSRF | 自分のwaiting取り下げ |
 | `POST /api/mypage/queue/launch` | U・RL・CSRF | セルフ出走(自分が先頭 かつ センサーモードのみ、他は409) |
 | `DELETE /api/mypage/queue/launch` | U・RL・CSRF | 出走取消(自分のon_courseがREADY=スタート未打刻のみ) |
 
-### 運営 — コース制御・キュー
+### 運営 — コース制御・出走待ち列
 
 | メソッド/パス | 認証 | 概要 |
 |---|---|---|
-| `POST /api/admin/course` | A・CSRF | 出走(キュー先頭→on_course)。手計測モード時は `{client_ms}` がスタート打刻 |
-| `POST /api/admin/course/finish` | A・CSRF | 大型ゴール(走行中の最古車をFIFOで確定)`{client_ms}` |
+| `POST /api/admin/course` | A・CSRF | 出走(出走待ち列先頭→on_course)。手計測モード時は `{client_ms}` がスタート打刻 |
+| `POST /api/admin/course/start` | A・CSRF | 手動スタート打刻(センサー計測モードのフォールバック)。on_course中でREADY(未打刻)の最古車に `{client_ms}` を打刻。対象なし/センサーが先に打刻済みはどちらも409。センサー起点のスタート(`SensorStart`)も同じ `t_start_us IS NULL` のCASを経由するため、手動打刻とセンサー打刻のどちらが先に届いても後着側が409で負け、上書きは起きない |
+| `POST /api/admin/course/finish` | A・CSRF | 大型ゴール(走行中の最古車をFIFOで確定)`{client_ms}`。センサー計測モードでも常に呼べる(手動ゴールのフォールバック用) |
 | `POST /api/admin/course/{id}/finish` | A・CSRF | 個別完走(2台走行時の順序指定) |
 | `DELETE /api/admin/course/{id}` | A・CSRF | 走行中止(canceled、ログ生成なし) |
 | `POST /api/admin/course/{id}/undo-start` | A・CSRF | スタート取消 → waiting先頭へ復帰(打刻・PT・MC破棄) |
 | `POST /api/admin/course/{id}/undo-goal` | A・CSRF | ゴール取消(確定演出の猶予中のみ。生成済みログを削除して走行継続に復帰、猶予経過後は409) |
 | `PUT /api/admin/course/{id}/pt` | A・CSRF | PT加減 `{"delta":±1}`(0未満ガード)→ `{"pt_count":N}` |
 | `PUT /api/admin/course/{id}/mc` | A・CSRF | ミスコース予約トグル → `{"mc_flag":bool}` |
-| `POST /api/admin/course/adopt-orphan` | A・CSRF | 未割当走行中(孤児スタート)にキュー先頭を割当 `{"orphan_id":N}`。センサー打刻をそのままスタート時刻として on_course 化。消費/失効済みIDやキュー先頭の競合は409 |
+| `POST /api/admin/course/adopt-orphan` | A・CSRF | 未割当走行中(孤児スタート)に出走待ち列先頭を割当 `{"orphan_id":N}`。センサー打刻をそのままスタート時刻として on_course 化。消費/失効済みIDや出走待ち列先頭の競合は409 |
 | `DELETE /api/admin/course/orphan-runs/{id}` | A・CSRF | 未割当走行中エントリの破棄(センサー誤反応・スタート位置ミス用。ログ生成なし、生トリガーは `sensor_events` に残る)。消費/失効済みは409 |
-| `POST /api/admin/queue` | A・CSRF | キュー追加 `{driver_id, vehicle_id}`(waiting重複409) |
+| `POST /api/admin/queue` | A・CSRF | 出走待ち列追加 `{driver_id, vehicle_id}`(waiting重複409) |
 | `PUT /api/admin/queue/{id}` | A・CSRF | 並び替え `{"position": 実数}`(隣接positionの中点を送る方式) |
 | `DELETE /api/admin/queue/{id}` | A・CSRF | 出走中止(waitingから除外) |
 
@@ -192,7 +193,7 @@ ESP32(start/goal各1台)がサーバーの `UDP :9999`(`-udp` フラグで変更
 - `sensor_id`: `"start"` | `"goal"`(ファームの `config.h` で焼き分け)。`boot_id`: 起動毎の乱数。`seq`: トリガー用とハートビート用で独立のカウンタ。
 - 重複排除キーは `(sensor_id, boot_id, seq)`(`sensor_events` テーブルの UNIQUE 制約)。3連送の重複はこのキーで排除され、**全トリガーがまず `sensor_events` に保存されてから**ペアリングされる(ペアリング失敗時のセーフティネット)。
 - ペアリングはFIFO: startトリガー → on_courseのうちスタート未打刻の最古の車へ打刻。goalトリガー → スタート済みの最古の車に紐づけてログ生成。
-- **孤児トリガーの自動ペアリング**: スタート未打刻の車がいないstartトリガーは「未割当走行中」(orphan run)としてメモリ上のFIFOに保持され、(a) 走行中の車がいないgoalトリガーと自動ペアリングされて**未割当ログ**(driver/vehicle NULL、ランキング・直近リザルト対象外)を生成するか、(b) 運営が `POST /api/admin/course/adopt-orphan` でキュー先頭を割り当てるか、(c) `DELETE /api/admin/course/orphan-runs/{id}` で破棄されるまで残る。`max_course_time_sec` を超えてゴールが来ないエントリは失効し警告化。goalトリガーはペアリング対象が何も無い場合のみ「ゴールセンサー反応 HH:MM:SS — 走行中の車両なし」警告になる(startトリガーの即時警告は存在しない)。
+- **孤児トリガーの自動ペアリング**: スタート未打刻の車がいないstartトリガーは「未割当走行中」(orphan run)としてメモリ上のFIFOに保持され、(a) 走行中の車がいないgoalトリガーと自動ペアリングされて**未割当ログ**(driver/vehicle NULL、ランキング・直近リザルト対象外)を生成するか、(b) 運営が `POST /api/admin/course/adopt-orphan` で出走待ち列先頭を割り当てるか、(c) `DELETE /api/admin/course/orphan-runs/{id}` で破棄されるまで残る。`max_course_time_sec` を超えてゴールが来ないエントリは失効し警告化。goalトリガーはペアリング対象が何も無い場合のみ「ゴールセンサー反応 HH:MM:SS — 走行中の車両なし」警告になる(startトリガーの即時警告は存在しない)。
 - タイムスタンプはESP32側の打刻(SNTPでサーバーのchronyに同期した時刻系)なので、無線遅延・再送・順序入替は計測誤差にならない。
 - ハートビートの `ntp_offset_ms` は現行ファームウェアでは常に `0.0` 固定送信(実測未実装、サーバー側も表示用の参考値扱い)。
 - 不正なJSON・未知の `type` は黙って破棄(ログ出力のみ)。
