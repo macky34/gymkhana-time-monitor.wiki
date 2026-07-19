@@ -80,7 +80,7 @@
 
 | メソッド/パス | 認証 | 概要 |
 |---|---|---|
-| `POST /api/register` | 公開・RL・CSRF | 参加登録(車両は新規作成 or 既存への相乗り)→ Set-Cookie。レスポンスは`{driver_id, vehicle_id}`(+新規車両の号車番号が重複していれば`number_warning:true`)。受付停止中(`staff`モード/`registration_open=false`/アクティブイベント無し)は403。車両アイコンはこのAPI自体では受け付けず、レスポンスの`vehicle_id`を使ってクライアントが`POST /api/mypage/vehicles/{id}/icon`へ追加でアップロードする(登録直後は新規車両とのエントリ紐づけ・セッションCookieが既に成立しているため認可を通る) |
+| `POST /api/register` | 公開・RL・CSRF | 参加登録(車両は新規作成 or 既存への相乗り)→ Set-Cookie。レスポンスは`{driver_id, vehicle_id}`(+新規車両のゼッケン番号が重複していれば`number_warning:true`)。受付停止中(`staff`モード/`registration_open=false`/アクティブイベント無し)は403。車両アイコンはこのAPI自体では受け付けず、レスポンスの`vehicle_id`を使ってクライアントが`POST /api/mypage/vehicles/{id}/icon`へ追加でアップロードする(登録直後は新規車両とのエントリ紐づけ・セッションCookieが既に成立しているため認可を通る) |
 
 ### マイページ(参加者本人)
 
@@ -93,7 +93,7 @@
 | `POST /api/mypage/vehicles` | U・RL・CSRF | 車両追加(`{vehicle_id}`=相乗り / 諸元一式=新規作成+自動紐づけ) |
 | `DELETE /api/mypage/vehicles/{id}` | U・RL・CSRF | 紐づけ解除(メイン車両は409。自分に紐づかない車両IDは404。過去の走行記録には影響しない) |
 | `POST /api/mypage/vehicles/{id}/icon` | U・RL・CSRF | 自分が紐づく車両のアイコン変更 |
-| `PUT /api/mypage/vehicles/{id}` | U・RL・CSRF | 自分が紐づく車両の編集(車両名・エンジン種別・排気量・過給・駆動クラス)。**号車番号はリクエストに含めても無視され現状維持**(運営専管項目。`/api/admin/vehicles/{id}`のみ変更可) |
+| `PUT /api/mypage/vehicles/{id}` | U・RL・CSRF | 自分が紐づく車両の編集(車両名・エンジン種別・排気量・過給・駆動クラス)。**ゼッケン番号はリクエストに含めても無視され現状維持**(運営専管項目。`/api/admin/vehicles/{id}`のみ変更可) |
 | `PUT /api/mypage/main-vehicle` | U・RL・CSRF | メイン車両変更 |
 | `POST /api/mypage/queue` | U・RL・CSRF | 出走待ち列自己投入(末尾、メイン車両)。`queue_self_entry` 無効時403、既にwaiting中は409 |
 | `DELETE /api/mypage/queue` | U・RL・CSRF | 自分のwaiting取り下げ |

@@ -100,7 +100,7 @@ defaults.json         イベント作成フォームの初期値(embed。実行D
 | カラム | 型 | 説明 |
 |---|---|---|
 | `id` | INTEGER PK | |
-| `number` | INTEGER | 号車番号(重複はDB制約で禁止せずUI警告のみ) |
+| `number` | INTEGER | ゼッケン番号(重複はDB制約で禁止せずUI警告のみ)。一覧取得(`ListVehicles`/`ListEntriesByDriver`)は`number`昇順(同番号は`id`順)でソートされる |
 | `name` | TEXT | |
 | `engine_type` | TEXT | `'gasoline'` \| `'diesel'` \| `'rotary'` \| `'ev'` |
 | `displacement_cc` | INTEGER | EVはNULL |
