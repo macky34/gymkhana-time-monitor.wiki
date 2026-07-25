@@ -217,6 +217,12 @@ flowchart TD
 
 手計測モードでは打刻がESP32ではなく運営(または本人)のボタン操作+クライアント補正時刻(`client_ms`)になるだけで、3以降は同じ。詳細な時刻同期の考え方は [[Timing-Accuracy]] を参照。
 
+### センサー死活監視とdispatcher制御チャネル
+
+`internal/timing` の `dispatcher`(トリガー/ハートビート処理・`sensor_status` 送出を担う単一goroutine)は、センサー毎の生存状態(`sensorState`: `last_seen_ms`/`loss_rate`算出用のseqウィンドウ/`ntp_offset_ms`)をロック無しのメモリmapとして保持する(このgoroutine内でのみ読み書きされる設計)。センサー実体を表すDBテーブルは無く、初回ハートビート受信時にその場でmapへ動的登録される。
+
+外部(運営管理API)からこの状態に触れる唯一の窓口が `timing.Control`(`internal/timing/control.go`)で、リクエスト/リプライ用チャネル経由で dispatcher の `select` ループに処理を委譲する(直接のmapアクセス・ロック共有はしない)。`Control.ForgetSensor(sensorID)` は該当センサーの生存状態を破棄し、次回の `sensor_status` 送出(ticker待ちせず即時再送)から一時的に除外する。直近ハートビートから `timing.DefaultUnresponsiveAfter`(15秒。管理画面が「無応答」バッジを出す閾値と同じ)未満のセンサーは拒否される(`ErrSensorAlive`)。`cmd/timemon/main.go` が `timing.NewControl()` を生成し `Server.SetSensorControl` 経由でWeb層に配線、`timing.Listen` の `Deps.Control` にも渡す。破棄後もハートビートを再受信すれば通常のオンパス登録処理でmapに戻るため、永続的な「センサー削除」ではない。
+
 ## バックアップ(hourly VACUUM)
 
 `cmd/timemon/main.go` の `vacuumLoop` が1時間毎に `VACUUM INTO 'snapshots/{unix秒}.sqlite3'` を実行し、DBファイルと同じディレクトリ配下の `snapshots/` に一貫性のあるスナップショットを書き出す。世代管理・外部転送はアプリ外(Nextcloudクライアント等での同期を想定)。運用手順は [[Server-Setup]] を参照。

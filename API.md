@@ -148,6 +148,7 @@
 | `DELETE /api/admin/orphans` | A・CSRF | `orphan` トピックの警告を全消去 |
 | `GET /api/admin/export?type=ranking\|combination\|logs` | A | CSVエクスポート(UTF-8 BOM付き、ランキングと同じフィルタクエリ対応) |
 | `GET /api/admin/sensors` | A | センサー状態の現在値(`sensor_status` スナップショットと同形) |
+| `DELETE /api/admin/sensors/{id}` | A・CSRF | `id`(`start`\|`goal` のみ)の無応答センサーをメモリ上の稼働状態(`last_seen_ms`/`loss_rate`/`ntp_offset_ms`)から破棄し、次回の `sensor_status` から一時的に除外する。`sensor_events`(生トリガーの重複排除台帳)や過去ログには一切触れない。直近ハートビートから15秒(`timing.DefaultUnresponsiveAfter`)未満なら409、`id`が`start`/`goal`以外なら400、そのセンサーを一度も受信していない/既に破棄済みなら404、dispatcher未起動(センサー受信ゴルーチン未配線)なら503。破棄後もハートビートを再受信すれば自動的に再登録される |
 
 ### 内部(会場LANのみ想定)
 
