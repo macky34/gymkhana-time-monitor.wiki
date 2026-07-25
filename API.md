@@ -8,7 +8,7 @@
 - **緊急管理者トークン**: セットアップ済みDBでは起動ごとに緊急管理者トークンを生成し起動ログに出力(`Emergency admin URL ...`)。`/a/{token}` とCookie解決の両方で、DBのトークンに一致しない場合のフォールバックとして照合される。**プロセス生存中は常時有効**(再起動でローテーション)で、通るとドライバー行を持たない合成Driver(`emergency-admin`, ID=0, role=admin)になる。全運営のログインURL紛失など「誰も運営としてログインできない」状態からの復旧用(起動ログを読める人=サーバー管理者はDB直編集と同等の権限を既に持つ、という設計判断)。**権限はユーザー管理のみに制限**: `withAdmin` は緊急管理者を一律403で拒否し(default-deny)、`withUserAdmin` でラップされたユーザー管理4ルート(一覧・作成・再発行・ロール変更、下表で A\* 表記)だけが通る。SSEの `orphan` トピックも除外。`/admin` 画面もユーザタブのみ表示される。詳細は [[Server-Setup]] の「緊急管理者ログイン」参照。
 - **CSRF対策**: 専用トークンではなく `Sec-Fetch-Site` ヘッダー検査方式(`withCSRFGuard`)。POST/PUT/DELETEで、ヘッダー値が `cross-site` または `same-site` の場合のみ403。ヘッダーが無い場合(curl等の非ブラウザクライアント・古いブラウザ)や `same-origin`/`none` は許可 — CSRFはブラウザ経由の攻撃なのでこれで目的を満たし、運用スクリプトを妨げない。
 - **レート制限**: クライアントIP単位のトークンバケット、**10リクエスト/10秒**(`internal/web/ratelimit.go`)。IPは `CF-Connecting-IP` ヘッダー優先、無ければ `RemoteAddr`。対象は `POST /api/register`、`GET /a/{token}`、`/api/mypage/*` 全般。超過時は429。
-- **アイコン**: 受信Base64を `image/jpeg` としてデコード検証 → 128x128にリサイズ(標準ライブラリのみのnearest-neighbor)→ JPEG品質85で再エンコードしてBLOB保存(`internal/web/icon.go`)。
+- **アイコン**: 受信Base64を `image/jpeg` としてデコード検証 → 128x128にリサイズ(標準ライブラリのみのnearest-neighbor)→ JPEG品質85で再エンコードしてBLOB保存(`internal/web/icon.go`)。保存のたびに `icon_rev`(単調増加の整数。`internal/store/schema.go`)を `MAX(icon_rev+1, 現在unix秒)` で更新し、driver/vehicleを含む全レスポンス形状(`has_icon` の隣)に載せる。クライアントはこれを `?v=<icon_rev>` としてアイコンURLに付け、内容アドレス化されたキャッシュ(下記)を得る(`web/static/app.js` の `avatarIntoKind`)。
 
 ## キャッシュ制御
 
@@ -17,7 +17,7 @@
 | パス | ヘッダー |
 |---|---|
 | `/static/*` | `public, max-age=604800`(7日) |
-| `/api/drivers/{id}/icon`, `/api/vehicles/{id}/icon` | `no-cache` + `ETag`(毎回再検証、304対応) |
+| `/api/drivers/{id}/icon`, `/api/vehicles/{id}/icon` | `?v=<icon_rev>` が正の整数として付いていれば `public, max-age=604800`(7日、内容アドレス化されたURLなので安全)。付いていない・不正な場合は従来通り `no-cache` + `ETag`(毎回再検証、304対応)。404(該当id・アイコン無し)は常に `no-store`(後からアイコンが付く可能性があるため) |
 | `/api/stream` | `no-cache` + `X-Accel-Buffering: no`(SSE) |
 
 ## ルート一覧
@@ -63,9 +63,9 @@
 | `GET /api/settings` | 公開 | イベント設定の公開サブセット(SSE `settings` と同形状) |
 | `GET /api/recent?limit=` | 公開 | 直近の走行リザルト(モニターのRECENT用) |
 | `GET /api/combinations/{d}/{v}/logs` | 公開 | ドライバー×車両の全走行明細+フィルタ内順位(ランキングと同じフィルタクエリ対応) |
-| `GET /api/drivers` | 公開 | ドライバー一覧(アイコン本体は含まず `has_icon` フラグのみ) |
-| `GET /api/vehicles` | 公開 | 車両一覧(諸元・換算cc・クラス・紐づけドライバー) |
-| `GET /api/drivers/{id}/icon` | 公開 | JPEGアイコン(ETag再検証) |
+| `GET /api/drivers` | 公開 | ドライバー一覧(アイコン本体は含まず `has_icon`/`icon_rev` のみ) |
+| `GET /api/vehicles` | 公開 | 車両一覧(諸元・換算cc・クラス・紐づけドライバー、`has_icon`/`icon_rev`) |
+| `GET /api/drivers/{id}/icon` | 公開 | JPEGアイコン(`?v=<icon_rev>` 付きなら7日キャッシュ、無しはETag再検証) |
 | `GET /api/vehicles/{id}/icon` | 公開 | 同上(車両) |
 
 ### アーカイブ(終了イベントのみ、常に公開)

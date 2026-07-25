@@ -105,6 +105,33 @@ sudo systemctl enable --now timemon
 - サーバーは1時間毎に `VACUUM INTO` で `snapshots/{unix秒}.sqlite3` へ一貫性のあるスナップショットを書き出す(`cmd/timemon/main.go` の `vacuumLoop`)。アプリ自身が持つバックアップ機能はこれのみで、世代管理・外部への転送は行わない。
 - `snapshots/` ディレクトリを Nextcloud クライアント等で外部同期するのが想定運用(アプリ外のレイヤー)。イベント当日はディスク容量とスナップショット転送先の空き容量を事前に確認しておく。
 
+### アップグレード手順
+
+バイナリを新しいものに差し替えて再起動するだけで完了します(DBファイルはそのまま)。
+
+```sh
+sudo systemctl stop timemon
+sudo cp timemon-linux-arm64-new /opt/timemon/timemon-linux-arm64
+sudo systemctl start timemon
+journalctl -u timemon -f
+```
+
+- 起動時、`internal/store.Store.Open` が DB の `PRAGMA user_version` を見て、今回のバイナリが期待する最新のスキーマより古ければ `internal/store/migrate.go` のマイグレーションステップ(冪等な `ALTER TABLE` 等)を順に適用します。適用対象があった場合のみ、起動ログに以下のような行が出ます。
+
+  ```
+  store: migrated to version N (<ステップ名>)
+  ```
+
+  適用対象が無いバージョンアップ(コード変更はあってもDBスキーマは不変)では、この行は出ません。
+
+- マイグレーション適用**前**に、`VACUUM INTO` で DB と同じディレクトリの `snapshots/premigrate-<unix秒>-v<旧バージョン>.sqlite3` へバックアップが自動生成されます(既存の1時間毎バックアップとは別ファイル、[[Architecture]] のバックアップ節参照)。このバックアップ自体が失敗した場合(ディスク容量不足など)は**サーバーが起動せずエラー終了**します — DBは一切変更されていないので、原因を解消してから同じバイナリで再起動すれば問題なく続行されます。
+- マイグレーションは前進のみで、ダウングレード(down migration)の仕組みはありません。アップグレード後に問題が見つかった場合のロールバック手順は:
+  1. `sudo systemctl stop timemon`
+  2. 旧バイナリに戻す
+  3. 該当する `snapshots/premigrate-*.sqlite3` を `-db` で指定しているパス(例 `/var/lib/timemon/event.sqlite3`)に上書きコピー(アップグレード後に生成されたデータが失われる点に注意)
+  4. `sudo systemctl start timemon`
+- コミット前の実データ確認は [`/live-check`](https://github.com/macky34/gymkhana-time-monitor/blob/main/.claude/skills/live-check/SKILL.md) スキルが本番 `event.sqlite3` の一時コピーに対して同じ経路を通し、上記のログ行・バックアップ生成を人間の目で確認する運用になっています。
+
 ### ログの確認
 
 ```sh

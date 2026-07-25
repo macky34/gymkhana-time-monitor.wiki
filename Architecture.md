@@ -19,8 +19,10 @@ internal/domain/      純関数のみ・I/Oなし・依存ゼロ。換算cc計�
                       final_ms/無効判定(final)、ヒート番号導出(heat)、
                       順位付け・タイブレーク(rank)
 internal/store/       SQLiteアクセス(唯一のwriter、書き込みは直列化)。
-                      schema.go=DDL、events/drivers/vehicles/queue/logs/
-                      sensor/helpers の各ファイルがテーブル別のCRUD
+                      schema.go=DDL(最新形)、migrate.go=既存DBを最新形へ
+                      前進させるマイグレーション機構、events/drivers/
+                      vehicles/queue/logs/sensor/helpers の各ファイルが
+                      テーブル別のCRUD
 internal/timing/      UDPトリガー受信・重複排除・start/goalペアリング・
                       ハートビート集計(webを知らない)。sensor-config HTTP
                       ハンドラ(config.go)、センサー状態追跡(status.go)
@@ -49,7 +51,13 @@ defaults.json         イベント作成フォームの初期値(embed。実行D
 
 ## DBスキーマ
 
-正は `internal/store/schema.go`。起動時に `CREATE TABLE IF NOT EXISTS` で無条件適用(既存DBのマイグレーションは行わないfresh-DB前提)。接続PRAGMA: `journal_mode=WAL; busy_timeout=5000; foreign_keys=ON`。
+正は `internal/store/schema.go`。ここは常に**最新形**を記述し、`CREATE TABLE IF NOT EXISTS` で無条件適用するため、新規DBはこの形を直接得る。接続PRAGMA: `journal_mode=WAL; busy_timeout=5000; foreign_keys=ON`。
+
+既存DBを最新形へ前進させるのは `internal/store/migrate.go` の役目。SQLite標準の `PRAGMA user_version` をスキーマバージョンとして使い、`Store.Open` はDBが新規か既存か(schemaSQL適用前に `events` テーブルの有無で判定)を見て、新規なら現在のバージョンを刻んで終了、既存ならその時点のバージョンより新しいマイグレーションステップを順に適用する。各ステップは列追加(`addColumnIfMissing`)のような冪等な操作として書き、1つの `sql.Tx` 内で `PRAGMA user_version` の更新と一緒にコミットする(失敗時はそのステップ全体がロールバックし、以降のステップは実行されない)。適用対象が1件以上あるときに限り、適用前に `VACUUM INTO` で `snapshots/premigrate-<unix秒>-v<旧バージョン>.sqlite3` へバックアップを取り、失敗時はDBを一切変更せず起動自体を失敗させる。downマイグレーションは無く、ロールバックは旧バイナリへ戻して該当バックアップを復元する運用(手順は [[Server-Setup]])。本リビジョン時点でマイグレーションステップは1件(`version: 1 "add-icon-rev"` — drivers/vehiclesに `icon_rev` 列を追加し、列追加前からアイコンを持っていた行を現在unix秒でbackfillする)。
+
+### アイコンキャッシュ(icon_rev)
+
+driver/vehicleのアイコンURL(`GET /api/{drivers,vehicles}/{id}/icon`)は `?v=<icon_rev>` を付けることで内容アドレス化され、ブラウザは最大7日キャッシュできる(`?v=` 無し、または数値として不正な場合は従来通り毎回ETag再検証)。`icon_rev` はアイコン変更(`internal/store/helpers.go` の `setIcon`)のたび `MAX(icon_rev+1, 現在unix秒)` で単調増加し、DBスナップショット復元(`snapshots/premigrate-*`・hourly VACUUM)でrev値が巻き戻っても同じrevが別バイト列を指すことがないよう設計されている。クライアント側(`web/static/app.js` の `avatarIntoKind`)は `has_icon`/`icon_rev` の隣にペアで載る値をそのままURLに埋め込むだけで、以前のようなグローバルなキャッシュバスター(`iconRev = Date.now()`、SSE `directory` 受信毎に手動bump)は不要になった — 再描画のたびにpayloadから正しいrevが自然に手に入るため。
 
 ### events — イベント(1行=1イベント)
 
@@ -90,6 +98,7 @@ defaults.json         イベント作成フォームの初期値(embed。実行D
 | `name` | TEXT | |
 | `driver_class_id` | INTEGER FK→class_defs | |
 | `icon` | BLOB | 128x128 JPEG、NULL可 |
+| `icon_rev` | INTEGER | icon変更のたび `MAX(icon_rev+1, 現在unix秒)` で単調増加(v1マイグレーションで追加)。クライアントの `?v=` キャッシュバスターに使う(下記「アイコンキャッシュ」参照) |
 | `token` | TEXT UNIQUE | ログイントークン平文(base64url。システム発行の使い捨てランダム値のため平文保存) |
 | `role` | TEXT | `'user'` \| `'admin'` |
 | `main_vehicle_id` | INTEGER FK→vehicles | メイン車両 |
@@ -107,6 +116,7 @@ defaults.json         イベント作成フォームの初期値(embed。実行D
 | `forced_induction` | INTEGER(bool) | 過給機(EVは常に0) |
 | `drivetrain_class_id` | INTEGER FK→class_defs | |
 | `icon` | BLOB | 128x128 JPEG、NULL可 |
+| `icon_rev` | INTEGER | driversと同じ(v1マイグレーションで追加) |
 | `is_deleted` | INTEGER(bool) | 論理削除 |
 
 換算排気量・排気量クラスは保存せず常に導出(諸元編集で順位・CSVが自動追従)。
@@ -226,3 +236,5 @@ flowchart TD
 ## バックアップ(hourly VACUUM)
 
 `cmd/timemon/main.go` の `vacuumLoop` が1時間毎に `VACUUM INTO 'snapshots/{unix秒}.sqlite3'` を実行し、DBファイルと同じディレクトリ配下の `snapshots/` に一貫性のあるスナップショットを書き出す。世代管理・外部転送はアプリ外(Nextcloudクライアント等での同期を想定)。運用手順は [[Server-Setup]] を参照。
+
+同じ `snapshots/` ディレクトリには、マイグレーション適用時(前述「DBスキーマ」節)にも `premigrate-<unix秒>-v<旧バージョン>.sqlite3` という接頭辞違いのバックアップが書き出される。hourlyバックアップとは目的(前者は定期保全、後者はスキーマ変更前の退避)が異なるだけで、書き出し手段(`VACUUM INTO`)は共通。
