@@ -130,7 +130,7 @@ journalctl -u timemon -f
   2. 旧バイナリに戻す
   3. 該当する `snapshots/premigrate-*.sqlite3` を `-db` で指定しているパス(例 `/var/lib/timemon/event.sqlite3`)に上書きコピー(アップグレード後に生成されたデータが失われる点に注意)
   4. `sudo systemctl start timemon`
-- コミット前の実データ確認は [`/live-check`](https://github.com/macky34/gymkhana-time-monitor/blob/main/.claude/skills/live-check/SKILL.md) スキルが本番 `event.sqlite3` の一時コピーに対して同じ経路を通し、上記のログ行・バックアップ生成を人間の目で確認する運用になっています。
+- コミット前の実データ確認は [`/live-check`](https://github.com/macky34/gymkhana-time-monitor/blob/main/.claude/skills/live-check/SKILL.md) スキルで行います。Phase A(一時DBに対するシミュレータ自動E2E検証)→ Phase B(本番 `event.sqlite3` の一時コピーでの人間による最終確認)の2段階構成で、Phase Bでは本番DBコピーに対して同じマイグレーション経路を通し、上記のログ行・バックアップ生成を人間の目で確認します。Phase Bでは PC画面とスマホ画面を同時に表示して確認します。X11転送が使える環境では `tools/dual-browser.sh` でChromiumを2窓自動起動し、使えない環境ではURL提示のみになります。
 
 ### ログの確認
 

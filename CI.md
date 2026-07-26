@@ -56,6 +56,23 @@ git push origin v1.2.3
 2. GitHub Releasesページに `timemon-linux-amd64` / `timemon-linux-arm64` が添付される。
 3. デプロイは手動: 本番機(RPi)で該当バイナリを `curl -LO` し、systemdユニットを再起動([[Server-Setup]])。**イベント当日の自動差し替えは行わない**(設計方針)。
 
+## 開発時の動作確認
+
+CIパイプラインとは別に、開発時のローカルでの動作確認は `.claude/skills/live-check/SKILL.md` の `/live-check` スキルで行います。
+
+- **Phase A**: 一時DBに対して `tools/sensor-sim.py` でUDP打刻を送り込み、シミュレータによる自動E2E検証を行う。
+- **Phase B**: 本番 `event.sqlite3` の一時コピーを別ポートで起動し、人間による最終確認を行う。
+
+Phase Bでは **PC画面とスマホ画面を同時に表示して確認するのが標準手順**です。`tools/dual-browser.sh` が、SSH越しのX11転送を使って本物のChromiumをPCサイズ(既定 1280x800)・スマホサイズ(既定 390x844)の2窓同時に起動します。別プロファイルディレクトリを使うため2窓は別セッション(別Cookie)になり、運営コンソールと参加者マイページを同時に開く、といった使い方もできます。
+
+手元がWindows + RLoginの場合、X11転送には内蔵Xサーバーを持たないRLoginではなくVcXsrv等が別途必要です。
+
+1. VcXsrvをXLaunchで起動(Multiple windows / Start no client / 「Disable access control」にチェック / 「Native opengl」はオフ)。
+2. RLoginで [表示] → [オプション] → 「プロトコル」→「ポートフォワード」→「X11ポートフォワードを使用する」にチェックして接続し直す。
+3. `echo $DISPLAY` が `localhost:10.0` のように出れば成功。
+
+X11が使えない場合は `tools/dual-browser.sh` の代わりにURL提示のみになり、スマホ確認は手元ブラウザのDevToolsデバイスエミュレーションか、同じLAN内の実機スマホで同じURLを開く方法を使います。
+
 ## 拡張方法
 
 - **Goバージョン更新**: `go.mod` の `go` ディレクティブを上げれば、CIは `go-version-file: go.mod` 経由で自動追従する。ワークフロー側の変更は不要。
