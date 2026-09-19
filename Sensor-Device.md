@@ -25,6 +25,7 @@
 |---|---|---|
 | ESP32 DevKit (ESP32-WROOM 系) | `esp32dev` | 一般的な 38/30 ピン DevKit |
 | Seeed Studio XIAO ESP32C6 | `seeed_xiao_esp32c6` | 小型。外部アンテナ(u.FL)切替可 |
+| Seeed Studio XIAO ESP32C5 | `seeed_xiao_esp32c5` | 小型。240MHz/8MB flash。u.FL アンテナ付属(切替なし)。2.4/5GHz デュアルバンドだがファームで 2.4GHz 固定 |
 
 ### 2.2 光電センサー
 
@@ -61,7 +62,9 @@
 > - センサーによっては出力に **内部プルアップ(Vs へ)** を持つもの(プッシュプル/電圧出力型)があります。その場合は出力に Vs(12/24V)が現れるため直結禁止です。必ず「NPN オープンコレクタ(シンク)出力」であることをデータシートで確認するか、フォトカプラで絶縁してください(回路例は [[RPi-Direct-Sensor]] §2.3 と同じものが使えます)。
 > - 屋外・長距離配線ではフォトカプラ絶縁がノイズ・サージ対策としても有効です。
 
-### 2.4 XIAO ESP32C6 のピンと注意点
+### 2.4 XIAO ESP32C6 / C5 のピンと注意点
+
+**ESP32C6:**
 
 | 項目 | 値 | 説明 |
 |---|---|---|
@@ -71,6 +74,17 @@
 
 屋外コースで RPi から距離がある場合は、外部アンテナ(u.FL 接続)への切替を推奨します。
 
+**ESP32C5:**
+
+| 項目 | 値 | 説明 |
+|---|---|---|
+| センサー入力 | **D1 = GPIO0** 推奨 | `#define SENSOR_GPIO 0`。C6 と物理的に同じ D1 ピンなので配線はそのまま挿し替え可能(GPIO 番号だけ違う) |
+| オンボード LED | GPIO27 (**active-low**) | `#define STATUS_LED_GPIO 27` + `#define LED_ACTIVE_LOW 1` |
+| アンテナ切替 | **無し** | GPIO 制御の RF スイッチを持たず、u.FL アンテナ固定。`USE_EXTERNAL_ANTENNA` は無効(未定義のままでよい) |
+| WiFi バンド | **2.4GHz 固定**(ファーム側で強制) | C5 は 2.4/5GHz デュアルバンド機。会場 AP は 2.4GHz 帯のみのため、ファームウェアが起動時に `WiFi.setBandMode(WIFI_BAND_MODE_2G_ONLY)` を呼んで固定する(5GHz を走査しない分、接続・再接続が速い) |
+
+C5 は u.FL コネクタにアンテナが付属していますが、GPIO による切替機構自体が無いため、外部アンテナへの切替設定は不要です(そのまま使用してください)。
+
 ## 3. ソフトウェア(ファームウェア書き込み)
 
 ### 3.1 PlatformIO 環境構築
@@ -78,19 +92,26 @@
 1. [VS Code](https://code.visualstudio.com/) をインストールし、拡張機能 **PlatformIO IDE** を追加(または `pip install platformio` で CLI のみでも可)。
 2. リポジトリの `firmware/` ディレクトリを PlatformIO プロジェクトとして開きます。
 
-`platformio.ini` には 2 つの env が定義されています。
+`platformio.ini` には 3 つの env が定義されています。
 
 ```ini
 [env:esp32dev]
 platform = espressif32
 board = esp32dev
 
+[seeed_xiao]
+platform = https://github.com/Seeed-Studio/platform-seeedboards.git#1.0.0
+
 [env:seeed_xiao_esp32c6]
-platform = https://github.com/pioarduino/platform-espressif32/releases/download/55.03.39/platform-espressif32.zip
-board = seeed_xiao_esp32c6
+extends = seeed_xiao
+board = seeed-xiao-esp32-c6
+
+[env:seeed_xiao_esp32c5]
+extends = seeed_xiao
+board = seeed-xiao-esp32-c5
 ```
 
-> **なぜ pioarduino?** ESP32-C6 には Arduino core 3.x(ESP-IDF 5.x)が必要ですが、公式の `platformio/platform-espressif32` はこれを配布していません。コミュニティフォーク [pioarduino](https://github.com/pioarduino/platform-espressif32) の 55.03.39 タグ(Arduino core 3.3.9 / ESP-IDF 5.5.4)にピン留めしています。
+> **なぜ platform-seeedboards?** XIAO 系(C5/C6)は Seeed 公式の [platform-seeedboards](https://github.com/Seeed-Studio/platform-seeedboards) に統一しています。ESP32-C5 のボード定義はコミュニティフォーク [pioarduino](https://github.com/pioarduino/platform-espressif32)(以前 C6 で使っていたもの)にはまだ無く、Seeed の当該リポジトリにしか存在しないためです。C5/C6 を同じ platform に載せることで、XIAO 系 2 台が同じ Arduino core バージョンで揃います。`1.0.0` タグ(Arduino core 3.3.7)にピン留めしています。
 
 ### 3.2 config.h の作成
 
@@ -107,8 +128,8 @@ board = seeed_xiao_esp32c6
 | `SENSOR_GPIO` | `27` | 光電センサー出力を接続する GPIO(10kΩ プルアップ→3.3V)。立ち下がり=遮断 |
 | `STATUS_LED_GPIO` | `2` | 状態表示 LED の GPIO |
 | `DEFAULT_LOCKOUT_MS` | `800` | サーバから設定取得できなかった場合のデバウンスロックアウト(ms) |
-| `LED_ACTIVE_LOW` | (未定義=0) | LED が Low 点灯なら `1`(XIAO C6 オンボード LED は `1`) |
-| `USE_EXTERNAL_ANTENNA` | (未定義=0) | XIAO C6 で外部 u.FL アンテナを使うなら `1` |
+| `LED_ACTIVE_LOW` | (未定義=0) | LED が Low 点灯なら `1`(XIAO C6 / C5 のオンボード LED はいずれも `1`) |
+| `USE_EXTERNAL_ANTENNA` | (未定義=0) | XIAO C6 で外部 u.FL アンテナを使うなら `1`。**C5 では無効**(アンテナ切替機構が無いため未定義のままでよい) |
 
 XIAO ESP32C6 用の設定例:
 
@@ -126,6 +147,22 @@ XIAO ESP32C6 用の設定例:
 #define DEFAULT_LOCKOUT_MS 800
 ```
 
+XIAO ESP32C5 用の設定例:
+
+```c
+#define SENSOR_ID "start"
+#define WIFI_SSID "timemon-lan"
+#define WIFI_PASS "********"
+#define RPI_HOST "192.168.50.1"
+#define RPI_UDP_PORT 9999
+#define RPI_HTTP_PORT 8080
+#define SENSOR_GPIO 0          // D1 (GPIO0) -- C6 と同じ物理ピン
+#define STATUS_LED_GPIO 27     // オンボードLED
+#define LED_ACTIVE_LOW 1       // Low点灯
+#define DEFAULT_LOCKOUT_MS 800
+// USE_EXTERNAL_ANTENNA は定義しない(C5 はアンテナ切替機構が無い)
+```
+
 ### 3.3 ビルドと書き込み
 
 USB でボードを接続し、`firmware/` ディレクトリで:
@@ -136,6 +173,9 @@ pio run -e esp32dev -t upload
 
 # XIAO ESP32C6
 pio run -e seeed_xiao_esp32c6 -t upload
+
+# XIAO ESP32C5
+pio run -e seeed_xiao_esp32c5 -t upload
 ```
 
 シリアルポートが複数ある場合は `--upload-port COM5` 等で指定します。
@@ -183,7 +223,7 @@ pio device monitor -b 115200
 
 | 症状 | 確認・対処 |
 |---|---|
-| LED が速い点滅のまま(WiFi 不達) | SSID / パスワードのタイプミス、RPi ホットスポットの起動、電波強度(XIAO C6 は外部アンテナ切替を検討)。2.4GHz 帯であること |
+| LED が速い点滅のまま(WiFi 不達) | SSID / パスワードのタイプミス、RPi ホットスポットの起動、電波強度(XIAO C6 は外部アンテナ切替を検討。XIAO C5 はファームで 2.4GHz 固定済みなのでバンドの心配は不要、アンテナ接続のみ確認)。2.4GHz 帯であること |
 | LED が消灯(SNTP 失敗) | RPi で chrony が動作しているか(`chronyc tracking`)、chrony の `allow` にセンサーのサブネットが含まれるか、`RPI_HOST` が正しいか。**同期失敗のまま放置すると打刻されない**(再同期は 1 時間毎)ので、シリアルモニタで `[sync] clock synced` を確認して再起動するのが早い |
 | トリガー不発 | ①LED が点灯(就緒)か ②配線: プルアップが 3.3V か、共通 GND があるか ③センサーがダークオン設定か(遮ると出力が Low になるかテスターで確認) ④`SENSOR_GPIO` の番号が実配線と一致するか ⑤サーバ側: `timemon` が UDP :9999 で待受けているか、`tools/sensor-sim.py trigger start` で疎通確認 |
 | 多重検知(1 台で複数トリガー) | ロックアウト(既定 800ms)内のエッジは破棄されるのが正常。それでも多重になる場合はロックアウトを延長、またはセンサー光軸の調整(ミラーや車体の隙間で複数回遮断されていないか) |
