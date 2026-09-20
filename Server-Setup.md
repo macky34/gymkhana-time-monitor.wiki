@@ -423,3 +423,118 @@ timemon.example.org {
 | `GET /api/stream` (SSE) | `Content-Encoding: gzip`, `X-Accel-Buffering: no` | Cloudflareのバッファリング・タイムアウト設定でSSE接続が途中で切られないこと(長時間接続を許可する設定、Timeoutを十分長く) |
 
 `/admin` と `/api/admin/*` は Cloudflare Access 等のインフラ側アクセス制御を追加で設定することを推奨します(アプリ内の認証はLAN直アクセスにも効く本命の防御ですが、経路防御として二重化する設計です)。
+
+## LAN内直接アクセス(Cloudflareを経由しない同一URL構成)
+
+インターネット経由(`https://gtm.tm34.dev`、Cloudflare Tunnel)でもLAN内(会場ホットスポット)でも、**同じURL・同じ有効なHTTPS証明書**でアクセスできるようにする構成です。RPi自身がnginxでTLS終端し、LAN内クライアントは会場ホットスポットのDNSでこのRPiに直接解決されるため、会場のモバイル回線が不安定でもLAN内のアクセスはインターネットを経由しません。
+
+### 構成の全体像
+
+```
+[インターネット] --Cloudflare Tunnel--> nginx:80(ACME challenge+proxy) --> timemon:8080
+[会場ホットスポットLAN] --DNS override--> nginx:443(TLS終端+proxy) ------> timemon:8080
+```
+
+- Cloudflare Tunnelの Public Hostname(`gtm.tm34.dev`)の Service URL は `http://localhost:8080`(timemon直接)ではなく **`http://localhost:80`(nginx)** に向ける。これによりLet's EncryptのHTTP-01チャレンジがTunnel経由でRPiまで届く。
+- nginxはポート80(ACME challenge配信+timemonへのプロキシ、Tunnel経由のインターネットアクセスもここを通る)とポート443(TLS終端、LAN内直接アクセス用)の両方を待ち受ける。
+- 証明書はcertbotのwebroot方式(HTTP-01)で取得。DNS-01(Cloudflare APIトークン管理)は使わない。
+
+### セットアップ手順
+
+```sh
+sudo apt-get install -y certbot nginx
+sudo mkdir -p /var/www/certbot/.well-known/acme-challenge
+sudo chown -R www-data:www-data /var/www/certbot
+```
+
+`/etc/nginx/sites-available/timemon`(80番+443番、443は証明書取得後に有効になる):
+
+```nginx
+server {
+    listen 80;
+    listen [::]:80;
+    server_name gtm.tm34.dev;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+    location /api/stream {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+        proxy_set_header Connection '';
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+    }
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name gtm.tm34.dev;
+    ssl_certificate /etc/letsencrypt/live/gtm.tm34.dev/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/gtm.tm34.dev/privkey.pem;
+
+    location /api/stream {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+        proxy_set_header Connection '';
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+    }
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+    }
+}
+```
+
+```sh
+sudo ln -sf /etc/nginx/sites-available/timemon /etc/nginx/sites-enabled/timemon
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo nginx -t && sudo systemctl restart nginx   # reloadでは反映されないことがある(反映漏れの実例あり)。restartが確実
+```
+
+Cloudflareダッシュボード(Zero Trust → Networks → Tunnels → 対象トンネル → Public Hostname)で、`gtm.tm34.dev` の Service URL を `http://localhost:8080` から **`http://localhost:80`** に変更する(手動、1回のみ)。
+
+証明書取得(HTTP-01、webroot。メール登録なしで進める場合は失効前通知が来ない点に注意):
+
+```sh
+sudo certbot certonly --webroot -w /var/www/certbot -d gtm.tm34.dev \
+  --agree-tos --register-unsafely-without-email
+# メール通知を受け取りたい場合は --register-unsafely-without-email の代わりに
+# -m <email> を指定する
+```
+
+取得後、443番のserver blockを有効にするため(上記Caddyfile例には既に443を含めているので変更不要な場合が多いが)`sudo nginx -t && sudo systemctl restart nginx` で反映を確認する。
+
+証明書自動更新時にnginxへ確実に反映させるためのdeploy hook:
+
+```sh
+sudo mkdir -p /etc/letsencrypt/renewal-hooks/deploy
+printf '#!/bin/sh\nsystemctl restart nginx\n' | sudo tee /etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh
+sudo chmod +x /etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh
+```
+
+`certbot.timer`(Debianパッケージに標準で入っている)が自動更新を担う。`sudo certbot renew --dry-run` で動作確認できる。
+
+### LAN内DNS override
+
+会場ホットスポット(`timemon-hotspot`、NetworkManagerの `ipv4.method shared` で `192.168.50.1/24` 固定)接続時、`gtm.tm34.dev` をRPi自身に解決させる:
+
+```sh
+sudo mkdir -p /etc/NetworkManager/dnsmasq-shared.d
+echo 'address=/gtm.tm34.dev/192.168.50.1' | sudo tee /etc/NetworkManager/dnsmasq-shared.d/timemon.conf
+```
+
+`timemon-hotspot` 接続を張り直す(`nmcli connection up timemon-hotspot`)と反映される。**この動作確認はwlan0を使う接続の切替を伴うため、同じwlan0経由でSSH接続している状態でテストするとSSHが切断される**(有線LAN経由でSSHしている場合は問題ない)。会場での実運用時に、LAN内クライアントから `https://gtm.tm34.dev` にアクセスしてブラウザの証明書エラーが出ないこと・Cloudflareを経由せず低レイテンシで応答することを確認する。
+
+### 注意点
+
+- 証明書は90日で失効する。`--register-unsafely-without-email` で登録した場合、失効前のメール通知が来ないため、`sudo certbot certificates` で有効期限を時々確認するか、後から `-m <email> --update-registration` でメール登録を追加するのが望ましい。
+- 自動更新(`certbot.timer`)にはRPiがインターネットに到達できる必要がある(HTTP-01はTunnel経由で外部からの到達性に依存)。会場でモバイル回線が不安定な期間が90日以内に発生し続けても、次に安定した時に自動更新されるので実害は小さい。
