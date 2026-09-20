@@ -25,7 +25,9 @@ internal/store/       SQLiteアクセス(唯一のwriter、書き込みは直列
                       テーブル別のCRUD
 internal/timing/      UDPトリガー受信・重複排除・start/goalペアリング・
                       ハートビート集計(webを知らない)。sensor-config HTTP
-                      ハンドラ(config.go)、センサー状態追跡(status.go)
+                      ハンドラ(config.go、起動時の初回取得用)、センサー状態
+                      追跡・ハートビート応答へのlockout値UDP相乗り返信
+                      (status.go、運用中の変更をデバイス再起動なしで反映)
 internal/sse/         トピック非依存のSSEハブ。スナップショット保持、
                       gzip 2段フラッシュ、遅いクライアントの即切断、
                       25秒毎のtimeハートビート
@@ -75,7 +77,7 @@ driver/vehicleのアイコンURL(`GET /api/{drivers,vehicles}/{id}/icon`)は `?v
 | `registration_open` | INTEGER(bool) | 受付中フラグ |
 | `queue_self_entry` | INTEGER(bool) | 参加者の出走待ち列自己投入可否 |
 | `max_course_time_sec` | INTEGER | コースタイム上限(default 300)。超過は表示上の赤警告のほか、未割当走行中(孤児スタート)の失効判定にも使用 |
-| `sensor_lockout_ms` | INTEGER | センサーデバウンスロックアウト(ESP32が起動時に取得) |
+| `sensor_lockout_ms` | INTEGER | センサーデバウンスロックアウト(ESP32が起動時に取得、以降はハートビート応答へのUDP相乗り返信で最大5秒毎に反映) |
 | `coefficients` | TEXT(JSON) | 換算係数 `{turbo_gasoline, turbo_diesel, rotary, supercharger}` |
 | `displacement_classes` | TEXT(JSON) | 排気量クラス定義 `[{label, max_cc}]`(max_cc=null は無制限受け皿) |
 
@@ -229,7 +231,7 @@ flowchart TD
 
 ### センサー死活監視とdispatcher制御チャネル
 
-`internal/timing` の `dispatcher`(トリガー/ハートビート処理・`sensor_status` 送出を担う単一goroutine)は、センサー毎の生存状態(`sensorState`: `last_seen_ms`/`loss_rate`算出用のseqウィンドウ/`ntp_offset_ms`)をロック無しのメモリmapとして保持する(このgoroutine内でのみ読み書きされる設計)。センサー実体を表すDBテーブルは無く、初回ハートビート受信時にその場でmapへ動的登録される。
+`internal/timing` の `dispatcher`(トリガー/ハートビート処理・`sensor_status` 送出・ハートビート応答へのセンサーロックアウト値のUDP相乗り返信を担う単一goroutine)は、センサー毎の生存状態(`sensorState`: `last_seen_ms`/`loss_rate`算出用のseqウィンドウ/`ntp_offset_ms`)をロック無しのメモリmapとして保持する(このgoroutine内でのみ読み書きされる設計)。センサー実体を表すDBテーブルは無く、初回ハートビート受信時にその場でmapへ動的登録される。
 
 外部(運営管理API)からこの状態に触れる唯一の窓口が `timing.Control`(`internal/timing/control.go`)で、リクエスト/リプライ用チャネル経由で dispatcher の `select` ループに処理を委譲する(直接のmapアクセス・ロック共有はしない)。`Control.ForgetSensor(sensorID)` は該当センサーの生存状態を破棄し、次回の `sensor_status` 送出(ticker待ちせず即時再送)から一時的に除外する。直近ハートビートから `timing.DefaultUnresponsiveAfter`(15秒。管理画面が「無応答」バッジを出す閾値と同じ)未満のセンサーは拒否される(`ErrSensorAlive`)。`cmd/timemon/main.go` が `timing.NewControl()` を生成し `Server.SetSensorControl` 経由でWeb層に配線、`timing.Listen` の `Deps.Control` にも渡す。破棄後もハートビートを再受信すれば通常のオンパス登録処理でmapに戻るため、永続的な「センサー削除」ではない。
 

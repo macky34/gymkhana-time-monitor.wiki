@@ -41,9 +41,9 @@ go test -race -count=1 ./...
 
 ESP32ファームウェア(`firmware/`)のビルド検証は、Goとはライフサイクルが独立しているため**別ワークフロー** `.github/workflows/firmware.yml` で行う。GitHub標準の `paths` フィルタにより、`firmware/**` に変更があるPR・pushでのみ起動する(外部アクションは使わない)。
 
-**env毎にジョブを分けている。** 並列化が目的ではなく環境を分離するためである。`espressif32`(esp32dev)と `platform-seeedboards`(XIAO系)は `~/.platformio/packages/tool-esptoolpy` を共有するため、同一環境で esp32dev を先にビルドすると公式のesptool v4系が居座り、Seeedのビルドスクリプトが渡すv5系の引数を解釈できずに失敗する。ジョブを分ければランナーごとに `~/.platformio` が独立するので、この汚染経路自体が無くなる。
+**env毎にジョブを分けている。** 並列化に加え、env毎にツールチェーンキャッシュを独立させる目的もある(下記参照)。
 
-- matrix: `esp32dev` / `seeed_xiao_esp32c6` / `seeed_xiao_esp32c5`
+- matrix: `seeed_xiao_esp32c6` / `seeed_xiao_esp32c5`(汎用ESP32 DevKit向けの `esp32dev` envは廃止済み)
 - `fail-fast: false`。1つ落ちても他envの結果を見たい
 - キャッシュの `key` と `restore-keys` は**必ずenv単位にする**。共通にすると他envの汚染されたキャッシュが復元され、分離した意味が無くなる
 - esptool はPythonの依存モジュールを同梱しないため、`intelhex` 等をPlatformIOと同じPython環境へ導入するステップを置いている(詳細は [[Sensor-Device]] §3.1「既知のセットアップ問題」)

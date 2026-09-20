@@ -23,9 +23,8 @@
 
 | ボード | PlatformIO env | 備考 |
 |---|---|---|
-| ESP32 DevKit (ESP32-WROOM 系) | `esp32dev` | 一般的な 38/30 ピン DevKit |
+| Seeed Studio XIAO ESP32C5(既定) | `seeed_xiao_esp32c5` | 小型。240MHz/8MB flash。u.FL アンテナ付属(切替なし)。2.4/5GHz デュアルバンドだがファームで 2.4GHz 固定。`config.h.example` のデフォルト値はこのボード向け |
 | Seeed Studio XIAO ESP32C6 | `seeed_xiao_esp32c6` | 小型。外部アンテナ(u.FL)切替可 |
-| Seeed Studio XIAO ESP32C5 | `seeed_xiao_esp32c5` | 小型。240MHz/8MB flash。u.FL アンテナ付属(切替なし)。2.4/5GHz デュアルバンドだがファームで 2.4GHz 固定 |
 
 ### 2.2 光電センサー
 
@@ -140,13 +139,9 @@ C5 は u.FL コネクタにアンテナが付属していますが、GPIO によ
 1. [VS Code](https://code.visualstudio.com/) をインストールし、拡張機能 **PlatformIO IDE** を追加(または `pip install platformio` で CLI のみでも可)。
 2. リポジトリの `firmware/` ディレクトリを PlatformIO プロジェクトとして開きます。
 
-`platformio.ini` には 3 つの env が定義されています。
+`platformio.ini` には 2 つの env が定義されています(汎用ESP32 DevKit向けの `esp32dev` env は廃止済み。XIAO ESP32C5/C6のみ運用)。
 
 ```ini
-[env:esp32dev]
-platform = espressif32
-board = esp32dev
-
 [seeed_xiao]
 platform = https://github.com/Seeed-Studio/platform-seeedboards.git#1.0.0
 
@@ -167,7 +162,8 @@ board = seeed-xiao-esp32-c5
 |---|---|
 | `AttributeError: 'PlatformioCLI' object has no attribute 'resultcallback'` | ディストリ同梱(apt)の **PlatformIO 4.x が現在の Click と非互換**。そもそも本プロジェクトは `platform-seeedboards` が要求する **PlatformIO 6.1.16 以上**が必要です。`sudo apt remove platformio` して `pipx install platformio` か公式インストーラで入れ直してください |
 | `ModuleNotFoundError: No module named 'intelhex'` | **esptool は Python の依存モジュールを同梱しておらず、PlatformIO もそれらを導入しません。** esptool のバージョンを問わず発生します。**PlatformIO が使っている Python に**入れてください(システムの `python` に入れても効きません)。例: `<PlatformIOのpenv>/Scripts/python.exe -m pip install intelhex reedsolo bitstring ecdsa pyserial cryptography pyyaml` |
-| `esptool: error: unrecognized arguments: --flash-mode ...` | **esptool のバージョン競合。** `espressif32`(esp32dev)と `platform-seeedboards`(XIAO 系)は `~/.platformio/packages/tool-esptoolpy` を**共有します**。同じ環境で esp32dev を先にビルドすると公式の v4 系(アンダースコア区切りの CLI)がそこに入り、後続の XIAO env がそれを再利用するため、Seeed のビルドスクリプトが渡す v5 系の引数を解釈できません。**ビルドの順序で結果が変わります。** `~/.platformio/packages/tool-esptoolpy` を削除してから XIAO env をビルドすれば、Seeed 指定の v5.1.2 が入ります。ビルドログの `PACKAGES:` 行で **esptool が 5.x になっていること**を確認してください |
+| `esptool: error: unrecognized arguments: --flash-mode ...`(esptool v4系が動いている) | **Seeed指定のesptool v5.1.2が正しく用意できておらず、PlatformIO公式のv4系にフォールバックしている。** よくある原因は次の `rich_click` の項目(esptool v5自体がImportErrorで起動できずフォールバックする)。ビルドログの `PACKAGES:` 行で esptool のバージョンを確認し、5.x になっていなければこのフォールバックが起きている |
+| `ModuleNotFoundError: No module named 'rich_click'`(ビルドが数分止まった末に失敗する) | **Seeed platformがビルド時にpipで`rich_click<2`を自動インストールしようとするが、Debian/Ubuntu系のPEP668保護(`externally-managed-environment`)がある環境では失敗し、警告を出すだけで処理が続行してしまう。** esptool v5.1.2自体がrich_clickに依存しているため、後段の書き込み処理でこのエラーになる。**PlatformIOが使っているPythonに**`--break-system-packages`を付けて手動インストールしてください: `python3 -m pip install --user --break-system-packages "rich_click<2"` |
 
 WSL から書き込もうとして `--upload-port COM5` を指定しても動きません。**WSL2 は Windows の COM ポートを直接扱えない**ためです(`usbipd-win` で USB ごと渡せば `/dev/ttyACM0` として見えます)。素直に Windows 側の PlatformIO から書き込むのが簡単です。
 
@@ -228,14 +224,11 @@ XIAO ESP32C5 用の設定例:
 USB でボードを接続し、`firmware/` ディレクトリで:
 
 ```sh
-# ESP32 DevKit
-pio run -e esp32dev -t upload
+# XIAO ESP32C5(既定)
+pio run -e seeed_xiao_esp32c5 -t upload
 
 # XIAO ESP32C6
 pio run -e seeed_xiao_esp32c6 -t upload
-
-# XIAO ESP32C5
-pio run -e seeed_xiao_esp32c5 -t upload
 ```
 
 シリアルポートが複数ある場合は `--upload-port COM5` 等で指定します。
@@ -277,7 +270,7 @@ pio device monitor -b 115200
 3. 両方の LED が点灯(就緒)していることを確認。
 4. 管理画面のセンサー状態表示(`sensor_status`: 最終受信時刻・ロス率)でハートビートが 5 秒毎に届いていることを確認。
 
-デバウンスロックアウト(既定 800ms)は起動時に `GET /api/internal/sensor-config` でサーバから取得されます。管理画面で変更した場合、反映にはデバイスの再起動が必要です。
+デバウンスロックアウト(既定 800ms)は起動時に `GET /api/internal/sensor-config` でサーバから取得されます。管理画面で変更した場合は、センサーが5秒毎に送るハートビートへの応答(UDP、`{"type":"config","lockout_ms":N}`)に相乗りして自動的に反映されます(最大5秒程度のタイムラグ、デバイスの再起動は不要)。
 
 ### 4.3 トラブルシュート
 
