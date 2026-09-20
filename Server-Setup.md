@@ -318,6 +318,58 @@ journalctl -u timemon -f
   4. `sudo systemctl start timemon`
 - コミット前の実データ確認は [`/live-check`](https://github.com/macky34/gymkhana-time-monitor/blob/main/.claude/skills/live-check/SKILL.md) スキルで行います。Phase A(一時DBに対するシミュレータ自動E2E検証)→ Phase B(本番 `event.sqlite3` の一時コピーでの人間による最終確認)の2段階構成で、Phase Bでは本番DBコピーに対して同じマイグレーション経路を通し、上記のログ行・バックアップ生成を人間の目で確認します。Phase Bでは PC画面とスマホ画面を同時に表示して確認します。X11転送が使える環境では `tools/dual-browser.sh` でChromiumを2窓自動起動し、使えない環境ではURL提示のみになります。
 
+### 自動アップデート
+
+GitHub Releaseが公開されたら、RPi側が定期的にチェックして自動的にバイナリを差し替える仕組みです。**イベント運用中かどうかは判定せず常時自動適用**するため、大会当日は新しいリリースを出さない、または当日だけタイマーを止めておく運用上の配慮が必要です。
+
+`tools/rpi-auto-update.sh` が本体です。現在稼働中のバイナリの `--version`(v0.3.0以降に追加。それより前のバイナリで初めて導入する場合は、まず手動で一度[アップグレード手順](#アップグレード手順)を実施して `--version` 付きのバイナリに入れ替えてから、以下のタイマーを有効化してください)と GitHub Releases API の `tag_name` を比較し、差異があればダウンロード→検証→バックアップ→`systemctl stop/start`→ヘルスチェック(失敗時は自動ロールバック)まで一貫して行います。
+
+```sh
+sudo cp tools/rpi-auto-update.sh /opt/timemon/rpi-auto-update.sh
+sudo chmod 755 /opt/timemon/rpi-auto-update.sh
+```
+
+`sudo`権限が必要な操作(`systemctl stop/start`)を含むため、`timemon`ユーザーに `visudo` でパスワード無し実行を許可します(`/etc/sudoers.d/timemon-autoupdate`):
+
+```
+timemon ALL=(root) NOPASSWD: /usr/bin/systemctl stop timemon, /usr/bin/systemctl start timemon
+```
+
+systemdサービス・タイマー(`/etc/systemd/system/timemon-autoupdate.service` / `.timer`):
+
+```ini
+[Unit]
+Description=timemon auto-update from GitHub Release
+
+[Service]
+Type=oneshot
+User=timemon
+ExecStart=/opt/timemon/rpi-auto-update.sh
+```
+
+```ini
+[Unit]
+Description=timemon auto-update timer
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now timemon-autoupdate.timer
+```
+
+- ログは `journalctl -u timemon-autoupdate` で確認できます。
+- バックアップ(`/opt/timemon/timemon-linux-arm64.bak-<unix秒>`)は直近5世代のみ自動保持され、それより古いものは次回実行時に削除されます。
+- ヘルスチェック(`GET /api/settings`)が失敗した場合は自動的に旧バイナリへロールバックします。ロールバック自体が失敗する(exit 5)場合のみ手動対応が必要です。
+- DBスキーマのマイグレーションは通常のアップグレードと同じ経路(`internal/store/migrate.go`)を通るため、上記の「マイグレーション適用前のバックアップ」の挙動もそのまま適用されます。
+
 ### ログの確認
 
 ```sh
