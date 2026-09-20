@@ -129,6 +129,7 @@
 | `POST /api/admin/users/{id}/reissue` | A\*・CSRF | トークン再発行(旧URL即失効)→ 新 `login_url` + QR |
 | `PUT /api/admin/users/{id}/role` | A\*・CSRF | ロール変更(最後のadmin剥奪は409) |
 | `POST /api/admin/users/{id}/icon` | A・CSRF | ユーザーアイコン変更 |
+| `GET /api/admin/register-link` | A | 参加登録ページ(`/register`)の固定URL+QR(ユーザ管理タブに表示)。トークンを含まない固定リンクのため失効・再発行の概念は無い |
 | `POST /api/admin/vehicles` | A・CSRF | 車両追加 |
 | `PUT /api/admin/vehicles/{id}` | A・CSRF | 諸元編集(順位・CSVへ即時反映) |
 | `DELETE /api/admin/vehicles/{id}` | A・CSRF | 車両削除(論理削除、走行ログは残る) |
