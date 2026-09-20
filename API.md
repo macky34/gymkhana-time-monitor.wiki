@@ -30,7 +30,7 @@
 |---|---|---|
 | `GET /` | 公開 | モニター画面 |
 | `GET /ranking` | 公開 | ランキング画面 |
-| `GET /register` | 公開 | 参加登録画面 |
+| `GET /entry` | 公開 | 参加登録画面 |
 | `GET /mypage` | 公開※ | マイページ(未ログイン時は案内のみ表示) |
 | `GET /my` | 公開 | `/mypage` へ301リダイレクト(旧パス互換) |
 | `GET /admin` | 公開※ | 運営画面(非運営には権限案内のみ表示) |
@@ -129,7 +129,7 @@
 | `POST /api/admin/users/{id}/reissue` | A\*・CSRF | トークン再発行(旧URL即失効)→ 新 `login_url` + QR |
 | `PUT /api/admin/users/{id}/role` | A\*・CSRF | ロール変更(最後のadmin剥奪は409) |
 | `POST /api/admin/users/{id}/icon` | A・CSRF | ユーザーアイコン変更 |
-| `GET /api/admin/register-link` | A | 参加登録ページ(`/register`)の固定URL+QR(ユーザ管理タブに表示)。トークンを含まない固定リンクのため失効・再発行の概念は無い |
+| `GET /api/admin/register-link` | A | 参加登録ページ(`/entry`)の固定URL+QR(ユーザ管理タブに表示)。トークンを含まない固定リンクのため失効・再発行の概念は無い |
 | `POST /api/admin/vehicles` | A・CSRF | 車両追加 |
 | `PUT /api/admin/vehicles/{id}` | A・CSRF | 諸元編集(順位・CSVへ即時反映) |
 | `DELETE /api/admin/vehicles/{id}` | A・CSRF | 車両削除(論理削除、走行ログは残る) |

@@ -39,7 +39,7 @@ flowchart TD
 
 - [[Server-Setup]] — ビルド、CLIフラグ、初回セットアップ、systemd化、リバースプロキシ/Cloudflare設定
 - [[Event-Guide]] — イベントライフサイクル、運営画面の操作、複数イベント運用の考え方
-- [[Pages]] — 画面(`/` `/ranking` `/archive` `/mypage` `/register` `/admin` `/setup`)の機能と操作方法
+- [[Pages]] — 画面(`/` `/ranking` `/archive` `/mypage` `/entry` `/admin` `/setup`)の機能と操作方法
 - [[API]] — 全HTTPルート・SSEトピック・認証方式
 - [[Architecture]] — ディレクトリ構成・DBスキーマ・マルチイベント設計・SSE/スナップショットの流れ
 - [[CI]] — CI/CD構成・リリース手順
