@@ -126,6 +126,7 @@
 | `GET /api/admin/users` | A\* | ユーザー一覧(role・main_vehicle含む) |
 | `POST /api/admin/users` | A\*・CSRF | 運営代理登録(名前・区分のみ)→ `login_url` 返却 |
 | `PUT /api/admin/users/{id}` | A・CSRF | リネーム・区分変更 |
+| `DELETE /api/admin/users/{id}` | A・CSRF | ユーザー削除(論理削除、走行ログは残る。ログイントークンは即失効)。自分自身の削除・最後のadminの削除はいずれも409 |
 | `POST /api/admin/users/{id}/reissue` | A\*・CSRF | トークン再発行(旧URL即失効)→ 新 `login_url` + QR |
 | `PUT /api/admin/users/{id}/role` | A\*・CSRF | ロール変更(最後のadmin剥奪は409) |
 | `POST /api/admin/users/{id}/icon` | A・CSRF | ユーザーアイコン変更 |
@@ -155,8 +156,8 @@
 
 | メソッド/パス | 認証 | 概要 |
 |---|---|---|
-| `UDP :9999` | 内部 | ESP32からのトリガー/ハートビート受信。ハートビートには現在のロックアウト値を`{"type":"config","lockout_ms":N}`としてUDPで相乗り返信し、運営設定の変更を再起動なしで反映する(最大5秒) |
-| `GET /api/internal/sensor-config` | 内部 | ESP32起動時のロックアウト設定取得(アクティブイベント無し時はデフォルト800ms)。以降の変更はUDPハートビート応答で反映されるため、このエンドポイントは起動時の初回取得にのみ使われる。経路制限(LAN外非公開)はインフラ側の責務 |
+| `UDP :9999` | 内部 | ESP32からのトリガー/ハートビート受信。ハートビートには現在のロックアウト値(秒)を`{"type":"config","lockout_sec":N}`としてUDPで相乗り返信し、運営設定の変更を再起動なしで反映する(最大5秒) |
+| `GET /api/internal/sensor-config` | 内部 | ESP32起動時のロックアウト設定取得(秒単位。アクティブイベント無し時はデフォルト10秒)。以降の変更はUDPハートビート応答で反映されるため、このエンドポイントは起動時の初回取得にのみ使われる。経路制限(LAN外非公開)はインフラ側の責務 |
 
 すべての運営変更操作は `audit` テーブルに操作者 `driver_id` 付きで記録される。
 

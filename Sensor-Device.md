@@ -183,7 +183,7 @@ WSL から書き込もうとして `--upload-port COM5` を指定しても動き
 | `RPI_HTTP_PORT` | `8080` | `GET /api/internal/sensor-config`(ロックアウト取得)用 HTTP ポート |
 | `SENSOR_GPIO` | `27` | 光電センサー出力を接続する GPIO(10kΩ プルアップ→3.3V)。立ち下がり=遮断 |
 | `STATUS_LED_GPIO` | `2` | 状態表示 LED の GPIO |
-| `DEFAULT_LOCKOUT_MS` | `800` | サーバから設定取得できなかった場合のデバウンスロックアウト(ms) |
+| `DEFAULT_LOCKOUT_MS` | `10000` | サーバから設定取得できなかった場合のデバウンスロックアウト(ms単位の内部フォールバック値。サーバ側の設定・ワイヤプロトコルは秒単位で、既定10秒に相当) |
 | `LED_ACTIVE_LOW` | (未定義=0) | LED が Low 点灯なら `1`(XIAO C6 / C5 のオンボード LED はいずれも `1`) |
 | `USE_EXTERNAL_ANTENNA` | (未定義=0) | XIAO C6 で外部 u.FL アンテナを使うなら `1`。**C5 では無効**(アンテナ切替機構が無いため未定義のままでよい) |
 
@@ -200,7 +200,7 @@ XIAO ESP32C6 用の設定例:
 #define STATUS_LED_GPIO 15     // オンボードLED
 #define LED_ACTIVE_LOW 1       // Low点灯
 #define USE_EXTERNAL_ANTENNA 0 // 1=外部u.FLアンテナ
-#define DEFAULT_LOCKOUT_MS 800
+#define DEFAULT_LOCKOUT_MS 10000 // 10秒
 ```
 
 XIAO ESP32C5 用の設定例:
@@ -215,7 +215,7 @@ XIAO ESP32C5 用の設定例:
 #define SENSOR_GPIO 0          // D1 (GPIO0) -- C6 と同じ物理ピン
 #define STATUS_LED_GPIO 27     // オンボードLED
 #define LED_ACTIVE_LOW 1       // Low点灯
-#define DEFAULT_LOCKOUT_MS 800
+#define DEFAULT_LOCKOUT_MS 10000 // 10秒
 // USE_EXTERNAL_ANTENNA は定義しない(C5 はアンテナ切替機構が無い)
 ```
 
@@ -244,7 +244,7 @@ pio device monitor -b 115200
 ```
 [wifi] connected, ip=192.168.50.23 boot_id=1234567890
 [sync] clock synced
-[config] lockout_ms=800
+[config] lockout=10.000 sec
 [trigger] seq=1 ts=1720000000000000
 ```
 
@@ -270,7 +270,7 @@ pio device monitor -b 115200
 3. 両方の LED が点灯(就緒)していることを確認。
 4. 管理画面のセンサー状態表示(`sensor_status`: 最終受信時刻・ロス率)でハートビートが 5 秒毎に届いていることを確認。
 
-デバウンスロックアウト(既定 800ms)は起動時に `GET /api/internal/sensor-config` でサーバから取得されます。管理画面で変更した場合は、センサーが5秒毎に送るハートビートへの応答(UDP、`{"type":"config","lockout_ms":N}`)に相乗りして自動的に反映されます(最大5秒程度のタイムラグ、デバイスの再起動は不要)。
+デバウンスロックアウト(既定10秒)は起動時に `GET /api/internal/sensor-config` でサーバから取得されます(サーバ側は秒単位で管理・送信し、ファームウェア内部ではms単位に変換して保持)。管理画面で変更した場合は、センサーが5秒毎に送るハートビートへの応答(UDP、`{"type":"config","lockout_sec":N}`)に相乗りして自動的に反映されます(最大5秒程度のタイムラグ、デバイスの再起動は不要)。
 
 ### 4.3 トラブルシュート
 
@@ -279,7 +279,7 @@ pio device monitor -b 115200
 | LED が速い点滅のまま(WiFi 不達) | SSID / パスワードのタイプミス、RPi ホットスポットの起動、電波強度(XIAO C6 は外部アンテナ切替を検討。XIAO C5 はファームで 2.4GHz 固定済みなのでバンドの心配は不要、アンテナ接続のみ確認)。2.4GHz 帯であること |
 | LED が消灯(SNTP 失敗) | RPi で chrony が動作しているか(`chronyc tracking`)、chrony の `allow` にセンサーのサブネットが含まれるか、`RPI_HOST` が正しいか。**同期失敗のまま放置すると打刻されない**(再同期は 1 時間毎)ので、シリアルモニタで `[sync] clock synced` を確認して再起動するのが早い |
 | トリガー不発 | ①LED が点灯(就緒)か ②配線: プルアップが 3.3V か、共通 GND があるか ③センサーがダークオン設定か(遮ると出力が Low になるかテスターで確認。**3.3V プルアップを接続した状態で 0.8V 未満**であること。ESP32 の Low 判定閾値は 0.25×3.3V=0.825V なので、1V 前後だと Low と認識されない) ④`SENSOR_GPIO` の番号が実配線と一致するか ⑤サーバ側: `timemon` が UDP :9999 で待受けているか、`tools/sensor-sim.py trigger start` で疎通確認 |
-| 多重検知(1 台で複数トリガー) | ロックアウト(既定 800ms)内のエッジは破棄されるのが正常。それでも多重になる場合はロックアウトを延長、またはセンサー光軸の調整(ミラーや車体の隙間で複数回遮断されていないか) |
+| 多重検知(1 台で複数トリガー) | ロックアウト(既定10秒)内のエッジは破棄されるのが正常。それでも多重になる場合はロックアウトを延長、またはセンサー光軸の調整(ミラーや車体の隙間で複数回遮断されていないか) |
 | 設定取得失敗ログ `[config] fetch failed` | `RPI_HTTP_PORT` がサーバの待受ポートと一致するか。失敗時は `DEFAULT_LOCKOUT_MS` で動作を継続するので致命的ではない |
 
 ## 5. プロトコル仕様(要点)

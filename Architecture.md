@@ -77,7 +77,7 @@ driver/vehicleのアイコンURL(`GET /api/{drivers,vehicles}/{id}/icon`)は `?v
 | `registration_open` | INTEGER(bool) | 受付中フラグ |
 | `queue_self_entry` | INTEGER(bool) | 参加者の出走待ち列自己投入可否 |
 | `max_course_time_sec` | INTEGER | コースタイム上限(default 300)。超過は表示上の赤警告のほか、未割当走行中(孤児スタート)の失効判定にも使用 |
-| `sensor_lockout_ms` | INTEGER | センサーデバウンスロックアウト(ESP32が起動時に取得、以降はハートビート応答へのUDP相乗り返信で最大5秒毎に反映) |
+| `sensor_lockout_sec` | REAL | センサーデバウンスロックアウト(秒。デフォルト10秒。ESP32が起動時に取得、以降はハートビート応答へのUDP相乗り返信で最大5秒毎に反映) |
 | `coefficients` | TEXT(JSON) | 換算係数 `{turbo_gasoline, turbo_diesel, rotary, supercharger}` |
 | `displacement_classes` | TEXT(JSON) | 排気量クラス定義 `[{label, max_cc}]`(max_cc=null は無制限受け皿) |
 
