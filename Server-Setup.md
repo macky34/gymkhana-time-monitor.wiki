@@ -320,9 +320,9 @@ journalctl -u timemon -f
 
 ### 自動アップデート
 
-GitHub Releaseが公開されたら、RPi側が定期的にチェックして自動的にバイナリを差し替える仕組みです。**イベント運用中かどうかは判定せず常時自動適用**するため、大会当日は新しいリリースを出さない、または当日だけタイマーを止めておく運用上の配慮が必要です。
+GitHub Releaseが公開されたら、RPi側が定期的にチェックして自動的にバイナリを差し替える仕組みです。**イベント運用中(`GET /api/settings` の `event_status=="active"`)は適用を見送り、次回の定期実行(既定1時間毎)で再チェック**します。計測中にサービスが再起動されて中断することはありません。
 
-`tools/rpi-auto-update.sh` が本体です。現在稼働中のバイナリの `--version`(v0.3.0以降に追加。それより前のバイナリで初めて導入する場合は、まず手動で一度[アップグレード手順](#アップグレード手順)を実施して `--version` 付きのバイナリに入れ替えてから、以下のタイマーを有効化してください)と GitHub Releases API の `tag_name` を比較し、差異があればダウンロード→検証→バックアップ→`systemctl stop/start`→ヘルスチェック(失敗時は自動ロールバック)まで一貫して行います。
+`tools/rpi-auto-update.sh` が本体です。現在稼働中のバイナリの `--version`(v0.3.0以降に追加。それより前のバイナリで初めて導入する場合は、まず手動で一度[アップグレード手順](#アップグレード手順)を実施して `--version` 付きのバイナリに入れ替えてから、以下のタイマーを有効化してください)と GitHub Releases API の `tag_name` を比較し、差異があり かつ イベント非アクティブ時のみ、ダウンロード→検証→バックアップ→`systemctl stop/start`→ヘルスチェック(失敗時は自動ロールバック)まで一貫して行います。
 
 ```sh
 sudo cp tools/rpi-auto-update.sh /opt/timemon/rpi-auto-update.sh
@@ -365,7 +365,7 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now timemon-autoupdate.timer
 ```
 
-- ログは `journalctl -u timemon-autoupdate` で確認できます。
+- ログは `journalctl -u timemon-autoupdate` で確認できます。イベント運用中で見送った場合は `event is active, deferring update to next scheduled run` と出ます。
 - バックアップ(`/opt/timemon/timemon-linux-arm64.bak-<unix秒>`)は直近5世代のみ自動保持され、それより古いものは次回実行時に削除されます。
 - ヘルスチェック(`GET /api/settings`)が失敗した場合は自動的に旧バイナリへロールバックします。ロールバック自体が失敗する(exit 5)場合のみ手動対応が必要です。
 - DBスキーマのマイグレーションは通常のアップグレードと同じ経路(`internal/store/migrate.go`)を通るため、上記の「マイグレーション適用前のバックアップ」の挙動もそのまま適用されます。
