@@ -37,9 +37,19 @@ go test -race -count=1 ./...
 - version文字列はタグpushなら `refs/tags/` のタグ名、それ以外はコミットSHAの先頭8文字。バイナリ起動時のログ(`timemon <version> listening on ...`)に埋め込まれる。
 - 成果物 `timemon-linux-amd64` / `timemon-linux-arm64` はArtifactとして30日保持。
 
-### firmware(CI対象外)
+### firmware(別ワークフロー `firmware.yml`)
 
-ESP32ファームウェア(`firmware/`)のCIビルドは**意図的に行わない**。実機センサーがまだ手元に無く検証できないため、ハードウェア検証が可能になるまでCI対象外とする(以前は PlatformIO による全envビルドのジョブがあったが撤去済み)。書き込み・設定手順は [[Sensor-Device]] を参照。
+ESP32ファームウェア(`firmware/`)のビルド検証は、Goとはライフサイクルが独立しているため**別ワークフロー** `.github/workflows/firmware.yml` で行う。GitHub標準の `paths` フィルタにより、`firmware/**` に変更があるPR・pushでのみ起動する(外部アクションは使わない)。
+
+**env毎にジョブを分けている。** 並列化が目的ではなく環境を分離するためである。`espressif32`(esp32dev)と `platform-seeedboards`(XIAO系)は `~/.platformio/packages/tool-esptoolpy` を共有するため、同一環境で esp32dev を先にビルドすると公式のesptool v4系が居座り、Seeedのビルドスクリプトが渡すv5系の引数を解釈できずに失敗する。ジョブを分ければランナーごとに `~/.platformio` が独立するので、この汚染経路自体が無くなる。
+
+- matrix: `esp32dev` / `seeed_xiao_esp32c6` / `seeed_xiao_esp32c5`
+- `fail-fast: false`。1つ落ちても他envの結果を見たい
+- キャッシュの `key` と `restore-keys` は**必ずenv単位にする**。共通にすると他envの汚染されたキャッシュが復元され、分離した意味が無くなる
+- esptool はPythonの依存モジュールを同梱しないため、`intelhex` 等をPlatformIOと同じPython環境へ導入するステップを置いている(詳細は [[Sensor-Device]] §3.1「既知のセットアップ問題」)
+- `config.h` は台毎の識別情報を持ちgitignoreされているため、`config.h.example` からコピーして生成する。コンパイルが通るかのみを見る
+
+書き込み・設定手順は [[Sensor-Device]] を参照。
 
 ### release(needs: verify, build)
 
@@ -78,4 +88,4 @@ X11が使えない場合は `tools/dual-browser.sh` の代わりにURL提示の�
 - **Goバージョン更新**: `go.mod` の `go` ディレクティブを上げれば、CIは `go-version-file: go.mod` 経由で自動追従する。ワークフロー側の変更は不要。
 - **ビルドターゲット追加**(例: windows/amd64): buildジョブの `strategy.matrix` に軸を追加し、`GOOS`/`GOARCH` とバイナリ名の組み立てを合わせて変更する。releaseジョブは `timemon-linux-*` のglobでコピーしているため、命名を変える場合は `Flatten release assets` ステップのパターンも更新すること。
 - **チェック追加**(lint等): verifyジョブにステップを足す。外部依存を増やさない方針(リポジトリの開発ルール)との整合に注意。
-- **firmwareのCI復活**: 実機での検証体制が整ったら、PlatformIO(`pio run`)で全envをビルドするジョブを再追加する(`dorny/paths-filter` で `firmware/**` 変更時のみ実行し、`config.h.example` を `config.h` にコピーしてからビルドする構成だった)。
+- **firmwareのビルド対象追加**: `firmware/platformio.ini` にenvを追加したら、`firmware.yml` の `strategy.matrix.env` にも同じ名前を足す。env毎にジョブを分ける構成のため、ここに書かないとCIでビルドされない。

@@ -166,8 +166,8 @@ board = seeed-xiao-esp32-c5
 | 症状 | 原因と対処 |
 |---|---|
 | `AttributeError: 'PlatformioCLI' object has no attribute 'resultcallback'` | ディストリ同梱(apt)の **PlatformIO 4.x が現在の Click と非互換**。そもそも本プロジェクトは `platform-seeedboards` が要求する **PlatformIO 6.1.16 以上**が必要です。`sudo apt remove platformio` して `pipx install platformio` か公式インストーラで入れ直してください |
-| `ModuleNotFoundError: No module named 'intelhex'` | esptool の依存パッケージが PlatformIO の Python 環境に入っていない。**PlatformIO が使っている Python に**入れる必要があります(システムの `python` に入れても効きません)。例: `<PlatformIOのpenv>/Scripts/python.exe -m pip install intelhex reedsolo bitstring ecdsa pyserial cryptography pyyaml` |
-| `esptool: error: unrecognized arguments: --flash-mode ...` | **esptool のバージョン競合。** `platform-seeedboards` は自前の esptool v5 系(ハイフン区切りの CLI)を指定していますが、他のプラットフォームが以前に入れた v4 系(アンダースコア区切り)が同名フォルダに残っていると、そちらが使われて引数を解釈できません。`~/.platformio/packages/tool-esptoolpy` を**削除してから再ビルド**すると正しい版が取得されます。ビルドログの `PACKAGES:` 行で **esptool が 5.x になっていること**を確認してください |
+| `ModuleNotFoundError: No module named 'intelhex'` | **esptool は Python の依存モジュールを同梱しておらず、PlatformIO もそれらを導入しません。** esptool のバージョンを問わず発生します。**PlatformIO が使っている Python に**入れてください(システムの `python` に入れても効きません)。例: `<PlatformIOのpenv>/Scripts/python.exe -m pip install intelhex reedsolo bitstring ecdsa pyserial cryptography pyyaml` |
+| `esptool: error: unrecognized arguments: --flash-mode ...` | **esptool のバージョン競合。** `espressif32`(esp32dev)と `platform-seeedboards`(XIAO 系)は `~/.platformio/packages/tool-esptoolpy` を**共有します**。同じ環境で esp32dev を先にビルドすると公式の v4 系(アンダースコア区切りの CLI)がそこに入り、後続の XIAO env がそれを再利用するため、Seeed のビルドスクリプトが渡す v5 系の引数を解釈できません。**ビルドの順序で結果が変わります。** `~/.platformio/packages/tool-esptoolpy` を削除してから XIAO env をビルドすれば、Seeed 指定の v5.1.2 が入ります。ビルドログの `PACKAGES:` 行で **esptool が 5.x になっていること**を確認してください |
 
 WSL から書き込もうとして `--upload-port COM5` を指定しても動きません。**WSL2 は Windows の COM ポートを直接扱えない**ためです(`usbipd-win` で USB ごと渡せば `/dev/ttyACM0` として見えます)。素直に Windows 側の PlatformIO から書き込むのが簡単です。
 
