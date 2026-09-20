@@ -534,6 +534,9 @@ echo 'address=/gtm.tm34.dev/192.168.50.1' | sudo tee /etc/NetworkManager/dnsmasq
 
 `timemon-hotspot` 接続を張り直す(`nmcli connection up timemon-hotspot`)と反映される。**この動作確認はwlan0を使う接続の切替を伴うため、同じwlan0経由でSSH接続している状態でテストするとSSHが切断される**(有線LAN経由でSSHしている場合は問題ない)。会場での実運用時に、LAN内クライアントから `https://gtm.tm34.dev` にアクセスしてブラウザの証明書エラーが出ないこと・Cloudflareを経由せず低レイテンシで応答することを確認する。
 
+- **`nslookup`はRPi自身では確認できない**: `dnsmasq-shared.d` の設定はhotspotクライアント向けに配布するDNSの内容であり、RPi自身のシステムDNS解決には影響しない(RPi上で`nslookup gtm.tm34.dev`を実行すると通常のパブリックDNS経由でCloudflareのIPが返る。これは想定通りで異常ではない)。確認は**hotspotに接続した別のクライアント端末**(スマホ・PC)で行うこと。
+- **接続先IP切替直後、既にそのホスト名にアクセス歴があるブラウザで `SSL_ERROR_BAD_CERT_DOMAIN` 等の証明書エラーが出ることがある**: サーバー側の証明書自体は常に正しい(`gtm.tm34.dev` のCN・SANとも一致)。これは、ブラウザがCloudflare経由でアクセスしていた時のTLS接続情報(セッション再開・HTTP/2コネクション)を再利用しようとして、接続先IPが `192.168.50.1` に変わった後の状態と整合しなくなるために起きる。**ブラウザの再起動、またはシークレット/プライベートウィンドウでの再アクセスで解消する**。会場で参加者に同じURLへの切替を案内する際、この現象が起きる可能性を周知しておくとよい。
+
 ### 注意点
 
 - 証明書は90日で失効する。`--register-unsafely-without-email` で登録した場合、失効前のメール通知が来ないため、`sudo certbot certificates` で有効期限を時々確認するか、後から `-m <email> --update-registration` でメール登録を追加するのが望ましい。
