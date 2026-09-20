@@ -159,6 +159,18 @@ extends = seeed_xiao
 board = seeed-xiao-esp32-c5
 ```
 
+#### 既知のセットアップ問題
+
+環境構築時に実際に踏んだものです。いずれも `platformio.ini` の問題ではなく、ツールチェーン側の事情です。
+
+| 症状 | 原因と対処 |
+|---|---|
+| `AttributeError: 'PlatformioCLI' object has no attribute 'resultcallback'` | ディストリ同梱(apt)の **PlatformIO 4.x が現在の Click と非互換**。そもそも本プロジェクトは `platform-seeedboards` が要求する **PlatformIO 6.1.16 以上**が必要です。`sudo apt remove platformio` して `pipx install platformio` か公式インストーラで入れ直してください |
+| `ModuleNotFoundError: No module named 'intelhex'` | esptool の依存パッケージが PlatformIO の Python 環境に入っていない。**PlatformIO が使っている Python に**入れる必要があります(システムの `python` に入れても効きません)。例: `<PlatformIOのpenv>/Scripts/python.exe -m pip install intelhex reedsolo bitstring ecdsa pyserial cryptography pyyaml` |
+| `esptool: error: unrecognized arguments: --flash-mode ...` | **esptool のバージョン競合。** `platform-seeedboards` は自前の esptool v5 系(ハイフン区切りの CLI)を指定していますが、他のプラットフォームが以前に入れた v4 系(アンダースコア区切り)が同名フォルダに残っていると、そちらが使われて引数を解釈できません。`~/.platformio/packages/tool-esptoolpy` を**削除してから再ビルド**すると正しい版が取得されます。ビルドログの `PACKAGES:` 行で **esptool が 5.x になっていること**を確認してください |
+
+WSL から書き込もうとして `--upload-port COM5` を指定しても動きません。**WSL2 は Windows の COM ポートを直接扱えない**ためです(`usbipd-win` で USB ごと渡せば `/dev/ttyACM0` として見えます)。素直に Windows 側の PlatformIO から書き込むのが簡単です。
+
 > **なぜ platform-seeedboards?** XIAO 系(C5/C6)は Seeed 公式の [platform-seeedboards](https://github.com/Seeed-Studio/platform-seeedboards) に統一しています。ESP32-C5 のボード定義はコミュニティフォーク [pioarduino](https://github.com/pioarduino/platform-espressif32)(以前 C6 で使っていたもの)にはまだ無く、Seeed の当該リポジトリにしか存在しないためです。C5/C6 を同じ platform に載せることで、XIAO 系 2 台が同じ Arduino core バージョンで揃います。`1.0.0` タグ(Arduino core 3.3.7)にピン留めしています。
 
 ### 3.2 config.h の作成

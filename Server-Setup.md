@@ -69,6 +69,192 @@ URLの直下にはSetup URLと同様、スマホでスキャンできる**QRコ�
 - 緊急管理者の権限は**ユーザー管理のみ**に制限されています: `/admin` にはユーザタブだけが表示され、できる操作はユーザー一覧・新規登録・トークン再発行・運営権限の付与/解除の4つです。それ以外の運営API(出走・ログ・車両・設定・イベント・CSV・センサー、ユーザーのリネーム/アイコン変更を含む)はサーバー側で403になります(ナビの Mypage も非表示 — ドライバー行が無いため)。
 - トークンは起動ごとに変わるため、必ず**最新の起動分**のログを参照してください。
 
+## Raspberry Pi の構築手順
+
+計測サーバー(Raspberry Pi 5 / Raspberry Pi OS = Debian 13 系)を新規に立ち上げる手順です。以下はいずれも**省くと必ず詰まる**項目で、実際に一通り踏んだ結果をまとめています。以降 `<user>` はログインユーザー名に読み替えてください。
+
+### 1. 実行ユーザーの作成
+
+後述の systemd ユニットは `User=timemon` で動くため、**先にユーザーを作成しないとサービスが `status=217/USER` で起動失敗**します。
+
+```sh
+sudo groupadd --system timemon
+sudo useradd --system --gid timemon --home-dir /var/lib/timemon --shell /usr/sbin/nologin timemon
+sudo mkdir -p /var/lib/timemon /opt/timemon
+sudo chown -R timemon:timemon /var/lib/timemon /opt/timemon
+```
+
+サーバーは DB ファイルの隣に `snapshots/` を自動作成して書き込むため、**`-db` で指定したパスの親ディレクトリに書き込み権限が必要**です。既存 DB を移設した場合は所有者の変更も忘れずに。
+
+### 2. 時刻同期(chrony)
+
+sensor モード([[Sensor-Device]])では ESP32 が起動時と 1 時間毎に SNTP でサーバへ同期します。**Raspberry Pi OS の既定は `systemd-timesyncd` で、これはクライアント専用のため SNTP を配れません。**
+
+```sh
+sudo apt install -y chrony      # systemd-timesyncd は自動的に置き換わる
+```
+
+`/etc/chrony/chrony.conf` に追記:
+
+```
+allow 192.168.50.0/24    # センサーのサブネットからの問い合わせを許可
+local stratum 10         # 上流NTPに到達できない現地でも自身の時刻を配る
+```
+
+**`local stratum 10` は必須です。** これが無いと、インターネットに出られない会場では chrony が「自分は未同期」と判断して stratum 16 を返し、ESP32 はそれを有効な時刻として受け付けません。結果として **LED が点滅したまま永久に打刻できなくなります**。
+
+```sh
+sudo systemctl restart chrony
+chronyc tracking                 # Stratum が表示されること
+sudo ss -ulnp | grep :123        # chronyd が 0.0.0.0:123 で待受していること
+```
+
+### 3. 会場用ホットスポット(AP)
+
+ESP32 と運営端末を収容する WiFi を Raspberry Pi 自身が提供します。
+
+```sh
+# 無線の国設定(未設定だとAPが起動しません)
+sudo raspi-config nonint do_wifi_country JP
+
+sudo nmcli connection add type wifi ifname wlan0 con-name timemon-hotspot ssid timemon-lan
+sudo nmcli connection modify timemon-hotspot \
+  802-11-wireless.mode ap \
+  802-11-wireless.band bg \
+  802-11-wireless.channel 6 \
+  ipv4.method shared \
+  ipv4.addresses 192.168.50.1/24
+sudo nmcli connection modify timemon-hotspot \
+  802-11-wireless-security.key-mgmt wpa-psk \
+  802-11-wireless-security.proto rsn \
+  802-11-wireless-security.pairwise ccmp \
+  802-11-wireless-security.group ccmp \
+  802-11-wireless-security.psk "<パスワード>"
+```
+
+外せない設定とその理由:
+
+| 設定 | 理由 |
+|---|---|
+| `band bg` | **2.4GHz 固定。** ESP32 DevKit と XIAO ESP32C6 は 2.4GHz 専用。`a`(5GHz)にすると 1 台も繋がりません(XIAO ESP32C5 はデュアルバンドですが、ファーム側で 2.4GHz に固定しています) |
+| `proto rsn` / `pairwise ccmp` / `group ccmp` | **WPA2 を明示。** 省略すると WPA1 を含む構成になることがあり、Arduino core 3.x は最低 WPA2 を要求するため **理由コード 211(`NO_AP_FOUND_IN_AUTHMODE_THRESHOLD`)で接続拒否**されます。ESP32 が繋がらないときはまずここを疑ってください |
+| `ipv4.method shared` | NetworkManager 内蔵の dnsmasq が DHCP 配布と NAT を担当。センサーは自動で IP を取得し、上流があればインターネットにも出られます |
+| `ipv4.addresses 192.168.50.1/24` | `config.h` の `RPI_HOST` および chrony の `allow` と一致させる |
+| `channel 6` | 1/6/11 のいずれか(この 3 つだけが互いに重ならない)。ただし **6 は市販ルーターの初期値で混みやすい**ので、当日スキャンして空いているものを選ぶのが確実です |
+
+### 4. 自宅 WiFi と会場 AP の自動切り替え
+
+**内蔵 WiFi は AP とクライアントを同時に兼ねられません。** AP を有効にした瞬間、それまでの WiFi クライアント接続は切断されます。
+
+`autoconnect-priority` を使うと、**自宅では通常のクライアント接続、圏外(会場)では自動で AP** という動作にできます。NetworkManager は「スキャンで見つかる接続」から優先度の高い順に選び、AP モードのプロファイルは外部 AP に依存しないため常に利用可能と判定されるためです。
+
+```sh
+sudo nmcli connection modify "<自宅WiFiの接続名>" connection.autoconnect yes connection.autoconnect-priority 100
+sudo nmcli connection modify timemon-hotspot      connection.autoconnect yes connection.autoconnect-priority 10
+```
+
+これで**どこにいても必ず入り口が残ります**(自宅 = LAN 経由、会場 = `ssh <user>@192.168.50.1`)。
+
+> **優先度を明示しないとロックアウトします。** 両者が同じ優先度だとホットスポット側が勝ち、`connection down` しても NM が再び AP として掴み直すため、クライアント接続に戻れなくなります。
+
+**切り替えの実地テストは SSH が切れます。** 自動復帰を仕掛けてから試してください。
+
+```sh
+sudo systemd-run --on-active=300 nmcli connection up "<自宅WiFiの接続名>"   # 5分後に自動で戻す
+sudo nmcli connection down "<自宅WiFiの接続名>"                              # ここで切断される
+```
+
+この後 `timemon-lan` に繋いで `ssh <user>@192.168.50.1` で入れれば成功。放置しても 5 分で戻ります。
+
+> **netplan 統合の注意**: Raspberry Pi OS (Debian 13) では NetworkManager が netplan と統合されており、**接続名が `netplan-wlan0-<SSID>` のような形になります**。設定の実体は `/etc/netplan/90-NM-<uuid>.yaml` で、`/run/NetworkManager/system-connections/` のファイルはそこから生成される一時ファイルです。`nmcli connection modify` での変更は netplan 側に書き戻されるので永続しますが、`nmcli connection show` で**実際の接続名を確認してから**操作してください。
+
+### 5. 管理アクセス
+
+- **会場**: ホットスポットに繋いで `ssh <user>@192.168.50.1`(固定 IP なので確実)
+- **自宅**: 有線 LAN を挿しておくと、`wlan0` を AP にしたままでも `eth0` 側で SSH でき、切り替えのたびに閉め出される問題が消えます
+- **遠隔**: Cloudflare Zero Trust を使う場合、**Public Hostname で SSH を公開する必要はありません**。Private Network に RPi の CIDR を登録し、WARP クライアントから届かせれば公開 DNS レコードを作らずに済みます。いずれにせよモバイル回線前提なので、**会場での主線はホットスポット直結**にしてください
+
+### 6. USB テザリング(上流回線)
+
+内蔵 WiFi を AP にすると同時にクライアントにはなれないため、インターネットが必要な場合は有線 LAN か USB テザリングを使います。NetworkManager が動いていれば基本的に挿すだけです。
+
+```sh
+# Android: 設定 → テザリング → USBテザリングON
+ip link                  # usb0 または enxXXXX が現れる
+nmcli device status      # connected なら自動設定済み
+
+# iPhone の場合は先にドライバ側の準備が必要
+sudo apt install -y usbmuxd libimobiledevice-1.0-6 libimobiledevice-utils
+```
+
+ホットスポットの `ipv4.method shared` が NAT を張るため、**センサーや運営端末もテザリング経由でインターネットに出られます**(追加設定不要)。テザリングのサブネット(Android は 192.168.42.0/24、iPhone は 172.20.10.0/28)は 192.168.50.0/24 と衝突しません。
+
+> **⚠ 計測中にテザリングを抜き差ししないでください。** RPi には RTC が無く、オフライン起動直後の絶対時刻はずれています。その状態で競技を始めた後に接続すると chrony が**時刻をステップ補正**し、ESP32 が張ったアンカーとの整合が崩れて**タイムが壊れます**。**競技開始前に時刻を確定させてから**センサーの電源を入れてください。完全オフラインで通す場合は `local stratum 10` により計測は成立します(絶対時刻はずれますが、タイムは差分なので問題ありません)。
+
+## SD カードの運用
+
+### 書き込みを減らす(常時稼働向け)
+
+Raspberry Pi OS の最近の版は `noatime`・`/tmp` の tmpfs・zram swap が既定で有効なので、**残る主な書き込み元は journald** です。RAM のみに変更すると SD の摩耗を大きく減らせます。
+
+```ini
+# /etc/systemd/journald.conf
+[Journal]
+Storage=volatile
+RuntimeMaxUse=64M
+```
+
+```sh
+sudo systemctl stop systemd-journald.socket systemd-journald-dev-log.socket
+sudo mv /var/log/journal /var/log/journal.disabled
+sudo systemctl restart systemd-journald
+sudo journalctl --header | grep "File path"    # /run/log/journal/... になっていること
+```
+
+稼働中は `journalctl` が通常どおり使え、**再起動でログが消えます**。障害解析でログを残したい場合は `Storage=persistent` + `SystemMaxUse=100M` を選んでください。
+
+現状の確認:
+
+```sh
+findmnt -no OPTIONS /        # noatime が含まれるか
+findmnt -no FSTYPE /tmp      # tmpfs か
+/usr/sbin/swapon --show      # zram なら RAM 上なので SD に書かない
+```
+
+> **ext4 の `commit=` は延ばさないでください。** 書き込みをまとめれば摩耗は減りますが、電源断時に直近の打刻を失う危険があります。計測システムとしては安全側に倒すべきです。
+
+### 破損の検出
+
+SD カードには SMART に相当する仕組みがありません(eMMC の `life_time` / `pre_eol_info` は SD カードには存在しません)。**カードは壊れたデータをエラーなしで返すことがある**ため、I/O エラーが出ていなくても油断できません。
+
+実際に、原因不明のクラッシュ(`systemd-journald` が SIGILL、`sshd-auth` が ELF エラーで接続を即切断)を追った結果、**カードの読み出しが非決定的に壊れていた**という事例がありました。有効だった検査手順を残します。
+
+```sh
+# 1. パッケージのチェックサム監査(最も直接的)
+sudo dpkg -V
+
+# 2. 読み出し安定性テスト(キャッシュを捨てて毎回ストレージから読む)
+for i in 1 2 3; do
+  sudo sh -c 'echo 3 > /proc/sys/vm/drop_caches'
+  md5sum /usr/lib/systemd/systemd-journald /usr/bin/bash
+done
+```
+
+判定の勘所:
+
+- `dpkg -V` の結果が**実行のたびに変わる**なら、ディスク上の静的な破損ではなく**読み出しが不安定**。カードの故障です
+- 2 のハッシュが毎回一致すれば健全。**壊れているカードでは、キャッシュを捨てた直後から `md5sum` や `sudo` 自体が segfault し始めます**
+- Raspberry Pi OS では `/usr/share/firefox/distribution/distribution.ini` と `/usr/lib/modprobe.d/g_ether.conf` が**正常でも常に不一致**として出ます(OS 側が書き換えるファイル)。これらが**毎回同じように出るだけ**なら問題ありません
+- 電源不足も似た症状を起こすので、切り分けに `vcgencmd get_throttled`(`0x0` なら正常)も確認してください
+
+カードの素性は `/sys/block/mmcblk0/device/` で確認できます。製造日と容量が矛盾する(例: SDXC なのに 2009 年より前)、製品名が汎用文字列、シリアルが極端に小さい、といった場合は粗悪品を疑ってください。
+
+```sh
+for f in name manfid oemid serial date; do printf "%-8s: " "$f"; cat /sys/block/mmcblk0/device/$f; done
+```
+
+**常時稼働の計測サーバーには、SD カードより USB SSD / NVMe ブートを推奨します。**
+
 ## systemd サービス化
 
 `/etc/systemd/system/timemon.service` の例:
