@@ -132,7 +132,7 @@
 | 項目 | 値 | 説明 |
 |---|---|---|
 | センサー入力 | **D1 = GPIO1** 推奨 | `#define SENSOR_GPIO 1` |
-| 外部 LED1(電源ランプ) | GPIO15(オンボード LED のピンを流用、**active-high**) | `#define STATUS_LED_GPIO 15` + `#define LED_ACTIVE_LOW 0`。MOSFET 経由で GPIO HIGH 点灯(回路は §2.3.2)。オンボード LED 自体も逆位相で光り続けるが筐体内に隠れるため無害 |
+| 外部 LED1(電源ランプ) | **D0 = GPIO0**(**active-high**) | `#define STATUS_LED_GPIO 0` + `#define LED_ACTIVE_LOW 0`。MOSFET 経由で GPIO HIGH 点灯(回路は §2.3.2)。オンボード LED(GPIO15)はヘッダーに出ていない専用ピンのため外部回路を接続できず、未使用のまま(ファームからも参照しない) |
 | 外部 LED2(パイロットランプ) | **D10 = GPIO18** | `#define PILOT_LED_GPIO 18`。MOSFET 経由で GPIO HIGH 点灯 |
 | アンテナ切替 | GPIO3 / GPIO14 | ファームウェアが起動時に自動設定。`USE_EXTERNAL_ANTENNA 1` で外部 u.FL アンテナを選択(GPIO3=Low で RF スイッチ有効、GPIO14=High で外部側) |
 
@@ -143,7 +143,7 @@
 | 項目 | 値 | 説明 |
 |---|---|---|
 | センサー入力 | **D1 = GPIO0** 推奨 | `#define SENSOR_GPIO 0`。C6 と物理的に同じ D1 ピンなので配線はそのまま挿し替え可能(GPIO 番号だけ違う) |
-| 外部 LED1(電源ランプ) | GPIO27(オンボード LED のピンを流用、**active-high**) | `#define STATUS_LED_GPIO 27` + `#define LED_ACTIVE_LOW 0`。MOSFET 経由で GPIO HIGH 点灯(回路は §2.3.2)。オンボード LED 自体も逆位相で光り続けるが筐体内に隠れるため無害 |
+| 外部 LED1(電源ランプ) | **D0 = GPIO1**(**active-high**) | `#define STATUS_LED_GPIO 1` + `#define LED_ACTIVE_LOW 0`。MOSFET 経由で GPIO HIGH 点灯(回路は §2.3.2)。オンボード LED(GPIO27)はヘッダーに出ていない専用ピンのため外部回路を接続できず、未使用のまま(ファームからも参照しない) |
 | 外部 LED2(パイロットランプ) | **D10 = GPIO10** | `#define PILOT_LED_GPIO 10`。MOSFET 経由で GPIO HIGH 点灯 |
 | アンテナ切替 | **無し** | GPIO 制御の RF スイッチを持たず、u.FL アンテナ固定。`USE_EXTERNAL_ANTENNA` は無効(未定義のままでよい) |
 | WiFi バンド | **2.4GHz 固定**(ファーム側で強制) | C5 は 2.4/5GHz デュアルバンド機。会場 AP は 2.4GHz 帯のみのため、ファームウェアが起動時に `WiFi.setBandMode(WIFI_BAND_MODE_2G_ONLY)` を呼んで固定する(5GHz を走査しない分、接続・再接続が速い) |
