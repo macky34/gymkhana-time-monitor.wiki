@@ -132,7 +132,8 @@
 | 項目 | 値 | 説明 |
 |---|---|---|
 | センサー入力 | **D1 = GPIO1** 推奨 | `#define SENSOR_GPIO 1` |
-| オンボード LED | GPIO15 (**active-low**) | `#define STATUS_LED_GPIO 15` + `#define LED_ACTIVE_LOW 1` |
+| 外部 LED1(電源ランプ) | GPIO15(オンボード LED のピンを流用、**active-high**) | `#define STATUS_LED_GPIO 15` + `#define LED_ACTIVE_LOW 0`。MOSFET 経由で GPIO HIGH 点灯(回路は §2.3.2)。オンボード LED 自体も逆位相で光り続けるが筐体内に隠れるため無害 |
+| 外部 LED2(パイロットランプ) | **D10 = GPIO18** | `#define PILOT_LED_GPIO 18`。MOSFET 経由で GPIO HIGH 点灯 |
 | アンテナ切替 | GPIO3 / GPIO14 | ファームウェアが起動時に自動設定。`USE_EXTERNAL_ANTENNA 1` で外部 u.FL アンテナを選択(GPIO3=Low で RF スイッチ有効、GPIO14=High で外部側) |
 
 屋外コースで RPi から距離がある場合は、外部アンテナ(u.FL 接続)への切替を推奨します。
@@ -142,7 +143,8 @@
 | 項目 | 値 | 説明 |
 |---|---|---|
 | センサー入力 | **D1 = GPIO0** 推奨 | `#define SENSOR_GPIO 0`。C6 と物理的に同じ D1 ピンなので配線はそのまま挿し替え可能(GPIO 番号だけ違う) |
-| オンボード LED | GPIO27 (**active-low**) | `#define STATUS_LED_GPIO 27` + `#define LED_ACTIVE_LOW 1` |
+| 外部 LED1(電源ランプ) | GPIO27(オンボード LED のピンを流用、**active-high**) | `#define STATUS_LED_GPIO 27` + `#define LED_ACTIVE_LOW 0`。MOSFET 経由で GPIO HIGH 点灯(回路は §2.3.2)。オンボード LED 自体も逆位相で光り続けるが筐体内に隠れるため無害 |
+| 外部 LED2(パイロットランプ) | **D10 = GPIO10** | `#define PILOT_LED_GPIO 10`。MOSFET 経由で GPIO HIGH 点灯 |
 | アンテナ切替 | **無し** | GPIO 制御の RF スイッチを持たず、u.FL アンテナ固定。`USE_EXTERNAL_ANTENNA` は無効(未定義のままでよい) |
 | WiFi バンド | **2.4GHz 固定**(ファーム側で強制) | C5 は 2.4/5GHz デュアルバンド機。会場 AP は 2.4GHz 帯のみのため、ファームウェアが起動時に `WiFi.setBandMode(WIFI_BAND_MODE_2G_ONLY)` を呼んで固定する(5GHz を走査しない分、接続・再接続が速い) |
 
@@ -198,9 +200,10 @@ WSL から書き込もうとして `--upload-port COM5` を指定しても動き
 | `RPI_UDP_PORT` | `9999` | トリガー / ハートビートの UDP ポート |
 | `RPI_HTTP_PORT` | `8080` | `GET /api/internal/sensor-config`(ロックアウト取得)用 HTTP ポート |
 | `SENSOR_GPIO` | `27` | 光電センサー出力を接続する GPIO(10kΩ プルアップ→3.3V)。立ち下がり=遮断 |
-| `STATUS_LED_GPIO` | `2` | 状態表示 LED の GPIO |
+| `STATUS_LED_GPIO` | `2` | 外部 LED1(電源ランプ)の GPIO。オンボード LED のピンをそのまま流用し、筐体外へ MOSFET 経由で引き出す(§2.3.2) |
+| `PILOT_LED_GPIO` | `10`(C5)/`18`(C6) | 外部 LED2(パイロットランプ)の GPIO。D10、MOSFET 経由で GPIO HIGH 点灯 |
 | `DEFAULT_LOCKOUT_MS` | `10000` | サーバから設定取得できなかった場合のデバウンスロックアウト(ms単位の内部フォールバック値。サーバ側の設定・ワイヤプロトコルは秒単位で、既定10秒に相当) |
-| `LED_ACTIVE_LOW` | (未定義=0) | LED が Low 点灯なら `1`(XIAO C6 / C5 のオンボード LED はいずれも `1`) |
+| `LED_ACTIVE_LOW` | (未定義=0) | LED1 が Low 点灯なら `1`。外部 LED1・LED2 とも MOSFET 経由で GPIO HIGH 点灯のため既定 `0`(未定義のまま) |
 | `USE_EXTERNAL_ANTENNA` | (未定義=0) | XIAO C6 で外部 u.FL アンテナを使うなら `1`。**C5 では無効**(アンテナ切替機構が無いため未定義のままでよい) |
 
 XIAO ESP32C6 用の設定例:
@@ -213,8 +216,8 @@ XIAO ESP32C6 用の設定例:
 #define RPI_UDP_PORT 9999
 #define RPI_HTTP_PORT 8080
 #define SENSOR_GPIO 1          // D1 (GPIO1)
-#define STATUS_LED_GPIO 15     // オンボードLED
-#define LED_ACTIVE_LOW 1       // Low点灯
+#define STATUS_LED_GPIO 15     // 外部LED1(電源ランプ、オンボードLEDのピンを流用)
+#define PILOT_LED_GPIO 18      // D10、外部LED2(パイロットランプ)
 #define USE_EXTERNAL_ANTENNA 0 // 1=外部u.FLアンテナ
 #define DEFAULT_LOCKOUT_MS 10000 // 10秒
 ```
@@ -229,8 +232,8 @@ XIAO ESP32C5 用の設定例:
 #define RPI_UDP_PORT 9999
 #define RPI_HTTP_PORT 8080
 #define SENSOR_GPIO 0          // D1 (GPIO0) -- C6 と同じ物理ピン
-#define STATUS_LED_GPIO 27     // オンボードLED
-#define LED_ACTIVE_LOW 1       // Low点灯
+#define STATUS_LED_GPIO 27     // 外部LED1(電源ランプ、オンボードLEDのピンを流用)
+#define PILOT_LED_GPIO 10      // D10、外部LED2(パイロットランプ)
 #define DEFAULT_LOCKOUT_MS 10000 // 10秒
 // USE_EXTERNAL_ANTENNA は定義しない(C5 はアンテナ切替機構が無い)
 ```
