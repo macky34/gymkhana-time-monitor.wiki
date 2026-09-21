@@ -66,11 +66,11 @@
     <path d="M315 190 V220"/>
     <path d="M303 220 H327"/><path d="M307 226 H323"/><path d="M311 232 H319"/>
     <g fill="#111111" stroke="none" font-size="13">
-      <text x="360" y="-10" font-size="14" font-weight="bold">LED1 (既存オンボード LED 表示の外部化)</text>
+      <text x="360" y="-10" font-size="14" font-weight="bold">LED1 (電源ランプ、既存表示の外部化)</text>
       <text x="340" y="30">CRD E-102</text>
       <text x="340" y="46">1mA / 肩電圧 1.7V</text>
-      <text x="362" y="96">LED1 OSO5PA5A33A-1MA</text>
-      <text x="362" y="112">5mm オレンジ Vf1.8V (IF=1mA)</text>
+      <text x="362" y="96">LED1 OSG58A5A33A-1MA</text>
+      <text x="362" y="112">5mm 緑 Vf2.8V (IF=1mA)</text>
       <text x="345" y="158">2SK1398</text>
       <text x="345" y="174">Nch MOSFET 50V/100mA</text>
       <text x="220" y="144" text-anchor="middle">220Ω 1/4W</text>
