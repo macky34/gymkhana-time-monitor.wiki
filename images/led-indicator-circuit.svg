@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 620" width="800" height="620" font-family="'Noto Sans JP','Hiragino Kaku Gothic ProN','Yu Gothic UI','Meiryo','Noto Sans CJK JP',sans-serif">
+  <title>LEDインジケータ駆動回路 (LED1 / LED2)</title>
+  <rect x="0" y="0" width="800" height="620" fill="#ffffff"/>
+
+  <!-- ===== title ===== -->
+  <text x="400" y="28" font-size="19" font-weight="bold" text-anchor="middle" fill="#111111">LED インジケータ駆動回路 (LED1 / LED2)</text>
+
+  <!-- ===== notes ===== -->
+  <g font-size="13" fill="#111111">
+    <text x="40" y="62">・LED1/LED2 は同一回路</text>
+    <text x="40" y="84">・ローサイド スイッチング</text>
+    <text x="40" y="106">・GPIO=HIGH で LED 点灯</text>
+    <text x="40" y="128">・Ib ≈ (3.3-0.6)/10k ≈ 270µA</text>
+    <text x="40" y="150">・IF = 1mA (CRD で定電流)</text>
+    <text x="40" y="172">・GND は全て共通</text>
+  </g>
+
+  <!-- ===== +12-24V bus ===== -->
+  <g stroke="#111111" stroke-width="2" fill="none">
+    <path d="M700 52 V330"/>
+    <circle cx="700" cy="52" r="4" fill="#111111" stroke="none"/>
+  </g>
+  <text x="694" y="46" font-size="13" text-anchor="end" fill="#111111">+12〜24V (電源部より)</text>
+
+  <!-- ===== ESP32 ===== -->
+  <g stroke="#111111" stroke-width="2" fill="none">
+    <rect x="45" y="200" width="125" height="340"/>
+    <path d="M107 540 V570"/>
+    <path d="M95 570 H119"/><path d="M99 576 H115"/><path d="M103 582 H111"/>
+  </g>
+  <g fill="#111111" font-size="13">
+    <text x="107" y="345" font-size="14" font-weight="bold" text-anchor="middle">Seeed XIAO</text>
+    <text x="107" y="367" text-anchor="middle">ESP32C5 / C6</text>
+    <text x="107" y="389" text-anchor="middle">3.3V logic</text>
+    <text x="165" y="235" font-size="12" text-anchor="end">GPIO_LED1</text>
+    <text x="165" y="485" font-size="12" text-anchor="end">GPIO_LED2</text>
+    <text x="123" y="566" font-size="12">GND</text>
+  </g>
+
+  <!-- ===== LED1 channel ===== -->
+  <g transform="translate(0,80)" stroke="#111111" stroke-width="2" fill="none">
+    <path d="M315 0 H700"/>
+    <path d="M315 0 V20"/>
+    <polygon points="301,20 329,20 315,48" fill="#111111" stroke="none"/>
+    <path d="M299 48 H331"/>
+    <path d="M315 48 V75"/>
+    <polygon points="301,75 329,75 315,103" fill="#111111" stroke="none"/>
+    <path d="M299 103 H331"/>
+    <path d="M333 88 L352 69"/>
+    <polygon points="352,69 347,80 341.4,73.6" fill="#111111" stroke="none"/>
+    <path d="M333 100 L352 81"/>
+    <polygon points="352,81 347,92 341.4,85.6" fill="#111111" stroke="none"/>
+    <path d="M315 103 V130"/>
+    <circle cx="300" cy="160" r="30"/>
+    <path d="M285 142 V178" stroke-width="3"/>
+    <path d="M285 148 L315 130"/>
+    <path d="M285 172 L315 190"/>
+    <polygon points="307.5,185.5 294.9,183.2 299.5,175.4" fill="#111111" stroke="none"/>
+    <path d="M285 160 H250"/>
+    <rect x="190" y="151" width="60" height="18"/>
+    <path d="M190 160 H170"/>
+    <path d="M315 190 V220"/>
+    <path d="M303 220 H327"/><path d="M307 226 H323"/><path d="M311 232 H319"/>
+    <g fill="#111111" stroke="none" font-size="13">
+      <text x="360" y="-10" font-size="14" font-weight="bold">LED1 (既存オンボード LED 表示の外部化)</text>
+      <text x="340" y="30">CRD E-102</text>
+      <text x="340" y="46">1mA / 肩電圧 1.7V</text>
+      <text x="362" y="96">LED1 OSO5PA5A33A-1MA</text>
+      <text x="362" y="112">5mm オレンジ Vf1.8V (IF=1mA)</text>
+      <text x="345" y="158">2SC1815</text>
+      <text x="345" y="174">NPN 50V / 150mA</text>
+      <text x="220" y="144" text-anchor="middle">10kΩ 1/4W</text>
+    </g>
+  </g>
+
+  <!-- ===== LED2 channel ===== -->
+  <g transform="translate(0,330)" stroke="#111111" stroke-width="2" fill="none">
+    <path d="M315 0 H700"/>
+    <path d="M315 0 V20"/>
+    <polygon points="301,20 329,20 315,48" fill="#111111" stroke="none"/>
+    <path d="M299 48 H331"/>
+    <path d="M315 48 V75"/>
+    <polygon points="301,75 329,75 315,103" fill="#111111" stroke="none"/>
+    <path d="M299 103 H331"/>
+    <path d="M333 88 L352 69"/>
+    <polygon points="352,69 347,80 341.4,73.6" fill="#111111" stroke="none"/>
+    <path d="M333 100 L352 81"/>
+    <polygon points="352,81 347,92 341.4,85.6" fill="#111111" stroke="none"/>
+    <path d="M315 103 V130"/>
+    <circle cx="300" cy="160" r="30"/>
+    <path d="M285 142 V178" stroke-width="3"/>
+    <path d="M285 148 L315 130"/>
+    <path d="M285 172 L315 190"/>
+    <polygon points="307.5,185.5 294.9,183.2 299.5,175.4" fill="#111111" stroke="none"/>
+    <path d="M285 160 H250"/>
+    <rect x="190" y="151" width="60" height="18"/>
+    <path d="M190 160 H170"/>
+    <path d="M315 190 V220"/>
+    <path d="M303 220 H327"/><path d="M307 226 H323"/><path d="M311 232 H319"/>
+    <g fill="#111111" stroke="none" font-size="13">
+      <text x="360" y="-10" font-size="14" font-weight="bold">LED2 (パイロットランプ / 新規)</text>
+      <text x="340" y="30">CRD E-102</text>
+      <text x="340" y="46">1mA / 肩電圧 1.7V</text>
+      <text x="362" y="96">LED2 OSO5PA5A33A-1MA</text>
+      <text x="362" y="112">5mm オレンジ Vf1.8V (IF=1mA)</text>
+      <text x="345" y="158">2SC1815</text>
+      <text x="345" y="174">NPN 50V / 150mA</text>
+      <text x="220" y="144" text-anchor="middle">10kΩ 1/4W</text>
+    </g>
+  </g>
+</svg>

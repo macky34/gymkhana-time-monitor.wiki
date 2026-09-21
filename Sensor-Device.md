@@ -17,6 +17,8 @@
 - start / goal 各 1 台、計 2 台の ESP32 を使用します。ファームウェアは共通で、`config.h` の `SENSOR_ID` だけが異なります。
 - ESP32 は起動時と 1 時間毎に RPi 上の chrony へ SNTP 同期し、遮断エッジを **割り込み(ISR)内で μs 打刻** してから UDP JSON で送信します。無線の遅延や再送は打刻時刻に影響しません(詳細は [[Timing-Accuracy]])。
 
+> **計画中**: RPi の内蔵アンテナでは電波が届かない会場向けに、2台のセンサーが ESP-NOW で直接通信し、電波状況の良い方だけが WiFi でサーバとやり取りする「中継モード」を追加予定です。両構成の比較図・詳細は [6. ESP-NOW 中継モード(計画)](#6-esp-now-中継モード計画)を参照してください。
+
 ## 2. ハードウェア
 
 ### 2.1 対応ボード
@@ -108,6 +110,19 @@
 - 屋外常設なので **IP67 相当の防水グレード**を選びます。
 - **E3Z-R61 の白線はカプラーに入れず個別に絶縁**します(空きピンに挿すと、後で誤って何かを繋いでしまう温床になります)。
 - 上のピン配置の線色は OMRON のものです。**KEYENCE を繋ぐ場合、ピン1 は「赤」**になります(§2.2.1)。**両メーカーを混在させるなら、カプラー側にピン番号と役割(+V / GND / 信号)を書いたラベルを貼る**と取り違えを防げます。
+
+### 2.3.2 パイロットランプ(外部LED)の配線(計画)
+
+筐体を組むとオンボード LED が外から見えなくなるため、外部 LED を 2 個(LED1 = 従来の接続・同期状態表示の引き継ぎ、LED2 = パイロットランプとして打刻フラッシュ・ESP-NOW リンク状態などを表示)追加する予定です。どちらも同じローサイド スイッチング回路を使います。
+
+![LEDインジケータ駆動回路](images/led-indicator-circuit.svg)
+
+センサー・ESP32 全体の電源部(12〜24V → 3.3V)も含めた回路は次のとおりです。
+
+![電源部回路](images/power-circuit.svg)
+
+- 部品: CRD(定電流ダイオード)E-102(1mA)+ LED(OptoSupply OSO5PA5A33A-1MA)+ NPN トランジスタ 2SC1815 + ベース電流制限抵抗 10kΩ。CRD により電源電圧の変動に関わらず常時 1mA の定電流で LED を駆動し、GPIO が 12〜24V 系統に直接触れないようトランジスタで緩衝します。
+- GPIO は HIGH で点灯。ベース電流 Ib ≈ (3.3V-0.6V)/10kΩ ≈ 270µA で、飽和に十分なマージンがあります。
 
 ### 2.4 XIAO ESP32C6 / C5 のピンと注意点
 
@@ -252,13 +267,13 @@ pio device monitor -b 115200
 
 ### 4.1 起動シーケンスと LED ステータス
 
-起動フロー: **WiFi 接続 → SNTP 同期(chrony@RPi)→ ロックアウト設定取得 → 就緒**。時刻同期が完了するまでトリガー送信は禁止されます。
+起動フロー: **WiFi 接続 → SNTP 同期(chrony@RPi)→ ロックアウト設定取得 → 準備完了**。時刻同期が完了するまでトリガー送信は禁止されます。
 
 | LED | 状態 |
 |---|---|
 | 速い点滅(約 4Hz) | WiFi 接続中 / WiFi 切断からの再接続中 |
 | 点滅(約 2.5Hz) | SNTP 時刻同期の待機中 |
-| **点灯(常時)** | **就緒**(時刻同期済み・トリガー送信可) |
+| **点灯(常時)** | **準備完了**(時刻同期済み・トリガー送信可) |
 | 消灯 | SNTP 同期失敗(次の再同期まで打刻不能 → §4.3 参照) |
 
 バッテリー交換などで ESP32 が再起動しても、操作なしで自動復帰します(WiFi 再接続 → SNTP 再同期 → LED 点灯)。
@@ -267,7 +282,7 @@ pio device monitor -b 115200
 
 1. 2 台それぞれに `SENSOR_ID "start"` / `"goal"` のファームウェアを書き込む。
 2. スタートライン・ゴールラインに光電センサーを設置し、車両のボディ(ノーズ)が確実にビームを横切る高さに調整。
-3. 両方の LED が点灯(就緒)していることを確認。
+3. 両方の LED が点灯(準備完了)していることを確認。
 4. 管理画面のセンサー状態表示(`sensor_status`: 最終受信時刻・ロス率)でハートビートが 5 秒毎に届いていることを確認。
 
 デバウンスロックアウト(既定10秒)は起動時に `GET /api/internal/sensor-config` でサーバから取得されます(サーバ側は秒単位で管理・送信し、ファームウェア内部ではms単位に変換して保持)。管理画面で変更した場合は、センサーが5秒毎に送るハートビートへの応答(UDP、`{"type":"config","lockout_sec":N}`)に相乗りして自動的に反映されます(最大5秒程度のタイムラグ、デバイスの再起動は不要)。
@@ -278,7 +293,7 @@ pio device monitor -b 115200
 |---|---|
 | LED が速い点滅のまま(WiFi 不達) | SSID / パスワードのタイプミス、RPi ホットスポットの起動、電波強度(XIAO C6 は外部アンテナ切替を検討。XIAO C5 はファームで 2.4GHz 固定済みなのでバンドの心配は不要、アンテナ接続のみ確認)。2.4GHz 帯であること |
 | LED が消灯(SNTP 失敗) | RPi で chrony が動作しているか(`chronyc tracking`)、chrony の `allow` にセンサーのサブネットが含まれるか、`RPI_HOST` が正しいか。**同期失敗のまま放置すると打刻されない**(再同期は 1 時間毎)ので、シリアルモニタで `[sync] clock synced` を確認して再起動するのが早い |
-| トリガー不発 | ①LED が点灯(就緒)か ②配線: プルアップが 3.3V か、共通 GND があるか ③センサーがダークオン設定か(遮ると出力が Low になるかテスターで確認。**3.3V プルアップを接続した状態で 0.8V 未満**であること。ESP32 の Low 判定閾値は 0.25×3.3V=0.825V なので、1V 前後だと Low と認識されない) ④`SENSOR_GPIO` の番号が実配線と一致するか ⑤サーバ側: `timemon` が UDP :9999 で待受けているか、`tools/sensor-sim.py trigger start` で疎通確認 |
+| トリガー不発 | ①LED が点灯(準備完了)か ②配線: プルアップが 3.3V か、共通 GND があるか ③センサーがダークオン設定か(遮ると出力が Low になるかテスターで確認。**3.3V プルアップを接続した状態で 0.8V 未満**であること。ESP32 の Low 判定閾値は 0.25×3.3V=0.825V なので、1V 前後だと Low と認識されない) ④`SENSOR_GPIO` の番号が実配線と一致するか ⑤サーバ側: `timemon` が UDP :9999 で待受けているか、`tools/sensor-sim.py trigger start` で疎通確認 |
 | 多重検知(1 台で複数トリガー) | ロックアウト(既定10秒)内のエッジは破棄されるのが正常。それでも多重になる場合はロックアウトを延長、またはセンサー光軸の調整(ミラーや車体の隙間で複数回遮断されていないか) |
 | 設定取得失敗ログ `[config] fetch failed` | `RPI_HTTP_PORT` がサーバの待受ポートと一致するか。失敗時は `DEFAULT_LOCKOUT_MS` で動作を継続するので致命的ではない |
 | ホットスポット切断後、LED が速い点滅のまま復帰しない(シリアルに `wifi:sta is connecting, return error` が連続出力される) | 起動時にAPが無い、または稼働中に切断された場合の再接続処理(issue #35)。5秒毎に`WiFi.disconnect()`→`WiFi.begin()`で再試行し、5分以上復帰しなければ自動的に`ESP.restart()`する(以前は手動での再起動が必要だった)。会場ホットスポットを先に起動しておけば発生しない |
@@ -311,3 +326,199 @@ python tools/sensor-sim.py trigger start   # start打刻を3連送
 python tools/sensor-sim.py run 83.456      # start→83.456秒後→goal
 python tools/sensor-sim.py hb              # ハートビート送出ループ
 ```
+
+## 6. ESP-NOW 中継モード(計画)
+
+> **この章は計画段階の設計です。** 現時点で実装済みなのはファームウェアのモジュール分割(内部リファクタ、挙動は従来と同一)のみで、ESP-NOW 中継・パイロットランプ・start/goal の実行時切替はまだ実装されていません。段階的に実装が進み次第、この章を実装済みの内容に更新します。
+
+RPi(内蔵アンテナ)からセンサーまで距離があり WiFi が届かない会場向けに、2台のセンサーが ESP-NOW(WiFi とは別の ESP32 同士の直接無線プロトコル)で通信し、電波状況の良い方(ホスト)だけが WiFi でサーバとやり取りする構成を選べるようにする計画です。ホスト/クライアントは物理スイッチで切り替えます(OFF = WiFi直結 + ESP-NOW常時受信 = ホスト兼務可、ON = ESP-NOWクライアント)。**サーバ側(`internal/timing/`)は無改修**で成立する設計です。
+
+### 6.1 構成比較
+
+```mermaid
+flowchart LR
+    subgraph LEGACY["a. 従来構成 — WiFi直結"]
+        direction TB
+        PB1["光電センサー<br/>START"]
+        PB2["光電センサー<br/>GOAL"]
+        ES1["ESP32 START<br/>SW=OFF"]
+        ES2["ESP32 GOAL<br/>SW=OFF"]
+        AP1{{"WiFi ホットスポット<br/>RPi内蔵AP"}}
+        RPI1[["Raspberry Pi<br/>計測サーバー + chrony"]]
+        PB1 -->|GPIO 立下り| ES1
+        PB2 -->|GPIO 立下り| ES2
+        ES1 -.->|"WiFi / UDP trigger・hb"| AP1
+        ES2 -.->|"WiFi / UDP trigger・hb"| AP1
+        AP1 --- RPI1
+    end
+
+    subgraph RELAY["b. ESP-NOW中継構成 — オプション"]
+        direction TB
+        PB3["光電センサー<br/>START"]
+        PB4["光電センサー<br/>GOAL"]
+        ES3["ESP32 START<br/>SW=ON クライアント"]
+        ES4["ESP32 GOAL<br/>SW=OFF ホスト<br/>電波状況が良い側"]
+        AP2{{"WiFi ホットスポット<br/>RPi内蔵AP"}}
+        RPI2[["Raspberry Pi<br/>計測サーバー + chrony"]]
+        PB3 -->|GPIO 立下り| ES3
+        PB4 -->|GPIO 立下り| ES4
+        ES3 ==>|"ESP-NOW<br/>Relay / Announce / TimeSync"| ES4
+        ES4 -.->|"WiFi / UDP 自機分 + 中継分"| AP2
+        AP2 --- RPI2
+    end
+```
+
+凡例: 点線 = WiFi(UDP)、太実線 = ESP-NOW、実線 = GPIO/有線。
+
+### 6.2 ペアリング(ディスカバリ)
+
+クライアントは起動後、WiFiチャンネル1〜13を順にスキャンしながらブロードキャストで Discover パケットを送出します。ホストは自分の現在の WiFi チャンネル上で 2 秒毎に Announce ビーコン(MAC・チャンネル・役割・アップリンク生死を含む)をブロードキャストしており、これによりクライアントは受動的にもホストを発見できます。MAC アドレスの事前ハードコードは不要です。
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as クライアント ESP32<br/>SW=ON
+    participant B as ブロードキャスト<br/>FF:FF:FF:FF:FF:FF
+    participant H as ホスト ESP32<br/>SW=OFF
+    participant S as RPi サーバー
+
+    Note over H,S: ホストはWiFi接続済み<br/>自機のWiFiチャンネル ch_h に固定される
+
+    loop 2秒毎(常時)
+        H->>B: Announce {mac, ch_h, role=host, uplink_ok, fw_ver}
+    end
+
+    Note over C: 起動 — ESP-NOW初期化<br/>ホスト未知のためチャンネル不明
+
+    loop ch = 1..13 を巡回(各ch 約200ms滞在)
+        C->>C: esp_wifi_set_channel(ch)
+        C->>B: Discover {mac, role=client, sensor_id}
+        alt ch == ch_h(ホストと同じチャンネル)
+            B-->>H: Discover 受信
+            H->>B: Announce 即時応答(Discover応答)
+            B-->>C: Announce 受信 {mac_h, ch_h, uplink_ok}
+        else ch != ch_h
+            Note over C,H: 届かない — 次チャンネルへ
+        end
+    end
+
+    Note over C: Announce受信でチャンネルを ch_h に固定
+    C->>C: esp_now_add_peer(mac_h, ch_h) ユニキャストピア登録
+    C->>H: PairReq {sensor_id} ユニキャスト
+    H->>H: esp_now_add_peer(mac_c, ch_h)
+    H-->>C: PairAck {accepted, server_ok}
+
+    Note over C,H: ペアリング完了 → 時刻同期フェーズへ
+    Note over C: 60秒経過してもAnnounce未受信なら ESP.restart()
+```
+
+### 6.3 時刻同期(ESP-NOW経由)
+
+クライアントは WiFi に繋がらず SNTP できないため、ESP-NOW でホストと NTP 風の4タイムスタンプ交換を行い、オフセットを推定します(ホストの応答処理遅延が誤差に乗らない方式)。
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as クライアント ESP32
+    participant H as ホスト ESP32
+
+    Note over H: ホストはSNTPでRPi(chrony)と同期済み<br/>ウォールクロックが権威
+
+    loop 5回繰り返す
+        C->>C: t1 = 自分の単調クロック esp_timer_get_time()
+        C->>H: TimeReq {seq, t1}
+        H->>H: t2rx = 自分のウォールクロック(受信直後に取得)
+        H->>H: t2tx = 自分のウォールクロック(送信直前に取得)
+        H-->>C: TimeResp {seq, t1, t2rx, t2tx}
+        C->>C: t3 = 自分の単調クロック(受信直後に取得)
+        C->>C: delay = (t3-t1)-(t2tx-t2rx) / offset = ((t2rx-t1)+(t2tx-t3))/2
+    end
+
+    Note over C: 5サンプルのうち delay が最小のものを採用(NTP minimum filter)
+    Note over C,H: 採用した offset で単調クロックをサーバー時刻基準にアンカーする
+    Note over C: 5分毎にこの交換を再実行してドリフトを補正
+```
+
+### 6.4 中継(Relay)データフロー
+
+ホストはクライアントから受け取ったペイロードを一切書き換えずそのまま UDP でサーバへ転送する透過プロキシです。`sensor_id`・`timestamp_us`・`seq` はクライアント自身の値のまま届くため、サーバ側の重複排除・ペアリングロジックは無改修で機能します。
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant PB as 光電センサー
+    participant C as クライアント ESP32
+    participant H as ホスト ESP32
+    participant S as RPi サーバー<br/>UDP :9999
+
+    rect rgb(235, 245, 255)
+        Note over PB,S: 打刻(trigger) — クライアント → サーバー
+        PB->>C: ビーム遮断(GPIO立下り、ISRで ts 取得)
+        C->>C: trigger JSON生成(type/sensor_id/timestamp_us/seq)
+        loop 3回バースト(50ms間隔)
+            C->>H: ESP-NOW Relay{dir=up, payload=JSON}
+            H->>S: UDP sendto(payload) ※無変換
+        end
+    end
+
+    rect rgb(240, 255, 240)
+        Note over C,S: 生存通知(heartbeat)と設定配信 — 双方向
+        C->>C: hb JSON生成(type/sensor_id/seq)
+        C->>H: ESP-NOW Relay(dir=up, payload=JSON)
+        H->>S: UDP sendto(payload) ※無変換
+        S-->>H: UDP 応答(config, lockout_sec)
+        H-->>C: ESP-NOW Relay(dir=down, payload=応答JSON) ※無変換
+        C->>C: lockout_sec を適用(再起動不要)
+    end
+
+    rect rgb(255, 248, 235)
+        Note over H,S: ホスト自身の分は従来どおり直接UDP
+        H->>S: UDP trigger / hb(自機のセンサー)
+        S-->>H: UDP 応答(config)
+    end
+```
+
+### 6.5 Uplink 状態遷移
+
+**クライアント側(SW=ON):**
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "INIT 初期化" as INIT
+    state "DISCOVERING 全チャンネルスキャン" as DISCOVERING
+    state "TIME_SYNCING TimeReq/Resp交換" as TIME_SYNCING
+    state "LINKED 通常運用" as LINKED
+
+    [*] --> INIT
+    INIT --> DISCOVERING: スイッチ読取 SW=ON<br/>ESP-NOW初期化完了
+    DISCOVERING --> TIME_SYNCING: Announce受信<br/>ユニキャストピア確立
+    TIME_SYNCING --> LINKED: 5サンプル取得<br/>最小遅延のoffset採用
+    TIME_SYNCING --> DISCOVERING: TimeResp無応答タイムアウト
+    LINKED --> TIME_SYNCING: 5分経過(定期再同期)
+    LINKED --> DISCOVERING: Announce途絶10秒 / 連続送信失敗5回
+    DISCOVERING --> [*]: 60秒経過しても未発見 ESP.restart()
+```
+
+**ホスト側(SW=OFF):**
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "INIT 初期化" as INIT
+    state "CONNECTING WiFi接続試行" as CONNECTING
+    state "SYNCING SNTP時刻同期" as SYNCING
+    state "READY 通常運用" as READY
+
+    [*] --> INIT
+    INIT --> CONNECTING: スイッチ読取 SW=OFF WiFi.begin()
+    CONNECTING --> CONNECTING: 接続失敗リトライ
+    CONNECTING --> SYNCING: WiFi接続成功 チャンネル確定
+    SYNCING --> READY: chrony/SNTP同期完了
+    SYNCING --> CONNECTING: WiFi切断検知
+    READY --> CONNECTING: WiFi切断検知
+    CONNECTING --> [*]: READYに5分間復帰できずESP.restart()
+    SYNCING --> [*]: READYに5分間復帰できずESP.restart()
+```
+
+ホストは自分の Uplink 状態のみを LED に反映します。クライアントの LED はホストの `uplink_ok` フラグ(Announce に含まれる)を見て、ESP-NOW は繋がっているがホストのサーバ接続が死んでいる状態を独自に表示します。

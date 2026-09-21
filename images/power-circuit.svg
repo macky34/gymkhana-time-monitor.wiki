@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 620" width="800" height="620" font-family="'Noto Sans JP','Hiragino Kaku Gothic ProN','Yu Gothic UI','Meiryo','Noto Sans CJK JP',sans-serif">
+  <title>電源部 12〜24V → 3.3V</title>
+  <rect x="0" y="0" width="800" height="620" fill="#ffffff"/>
+
+  <text x="400" y="30" font-size="19" font-weight="bold" text-anchor="middle" fill="#111111">電源部 12〜24V → 3.3V (センサ筐体内)</text>
+
+  <g stroke="#111111" stroke-width="2" fill="none">
+    <!-- input terminals -->
+    <circle cx="55" cy="130" r="4" fill="#111111" stroke="none"/>
+    <path d="M55 130 H150"/>
+    <circle cx="55" cy="200" r="4" fill="#111111" stroke="none"/>
+    <path d="M55 200 H110 V215"/>
+    <path d="M98 215 H122"/><path d="M102 221 H118"/><path d="M106 227 H114"/>
+
+    <!-- schottky diode -->
+    <polygon points="150,116 150,144 178,130" fill="#111111" stroke="none"/>
+    <path d="M170 116 L178 116 L178 144 L186 144"/>
+
+    <!-- main 12-24V line -->
+    <path d="M178 130 H370"/>
+    <circle cx="250" cy="130" r="4" fill="#111111" stroke="none"/>
+    <circle cx="310" cy="130" r="4" fill="#111111" stroke="none"/>
+
+    <!-- C1 input bulk (ceramic) -->
+    <path d="M310 130 V162"/>
+    <path d="M296 162 H324"/>
+    <path d="M296 172 H324"/>
+    <path d="M310 172 V196"/>
+    <path d="M298 196 H322"/><path d="M302 202 H318"/><path d="M306 208 H314"/>
+
+    <!-- DC-DC converter -->
+    <rect x="370" y="95" width="150" height="70"/>
+    <path d="M445 165 V196"/>
+    <path d="M433 196 H457"/><path d="M437 202 H453"/><path d="M441 208 H449"/>
+
+    <!-- 3.3V output line -->
+    <path d="M520 130 H690"/>
+    <circle cx="560" cy="130" r="4" fill="#111111" stroke="none"/>
+    <circle cx="660" cy="130" r="4" fill="#111111" stroke="none"/>
+
+    <!-- C3 output bulk (electrolytic) -->
+    <path d="M560 130 V162"/>
+    <path d="M546 162 H574"/>
+    <path d="M546 178 Q560 168 574 178"/>
+    <path d="M560 178 V196"/>
+    <path d="M548 196 H572"/><path d="M552 202 H568"/><path d="M556 208 H564"/>
+
+    <!-- C2 decoupling (ceramic) -->
+    <path d="M660 130 V162"/>
+    <path d="M646 162 H674"/>
+    <path d="M646 172 H674"/>
+    <path d="M660 172 V196"/>
+    <path d="M648 196 H672"/><path d="M652 202 H668"/><path d="M656 208 H664"/>
+
+    <!-- ESP32 -->
+    <rect x="690" y="95" width="100" height="95"/>
+    <path d="M740 190 V212"/>
+    <path d="M728 212 H752"/><path d="M732 218 H748"/><path d="M736 224 H744"/>
+
+    <!-- sensor branch -->
+    <path d="M250 130 V350"/>
+    <path d="M250 350 H300"/>
+    <rect x="300" y="332" width="60" height="36"/>
+    <path d="M320 332 V368"/>
+    <path d="M340 332 V368"/>
+    <path d="M360 350 H620"/>
+    <circle cx="470" cy="350" r="4" fill="#111111" stroke="none"/>
+
+    <!-- C4 branch bulk (electrolytic) -->
+    <path d="M470 350 V380"/>
+    <path d="M456 380 H484"/>
+    <path d="M456 396 Q470 386 484 396"/>
+    <path d="M470 396 V426"/>
+    <path d="M458 426 H482"/><path d="M462 432 H478"/><path d="M466 438 H474"/>
+
+    <!-- photo sensor -->
+    <rect x="620" y="322" width="150" height="56"/>
+    <path d="M695 378 V404"/>
+    <path d="M683 404 H707"/><path d="M687 410 H703"/><path d="M691 416 H699"/>
+  </g>
+
+  <!-- ===== labels ===== -->
+  <g fill="#111111" font-size="13">
+    <text x="48" y="114">+12〜24V IN</text>
+    <text x="48" y="192">0V / GND</text>
+
+    <text x="164" y="162" text-anchor="middle">D1 11EQS06</text>
+    <text x="164" y="178" text-anchor="middle">60V/1A Vf0.58V</text>
+    <text x="164" y="194" text-anchor="middle">(逆接保護)</text>
+
+    <text x="310" y="228" text-anchor="middle">C1 10µF/50V</text>
+    <text x="310" y="244" text-anchor="middle">X7S 積セラ</text>
+    <text x="310" y="260" text-anchor="middle">(入力バルク)</text>
+
+    <text x="445" y="122" font-size="15" font-weight="bold" text-anchor="middle">M78AR033-1</text>
+    <text x="445" y="144" text-anchor="middle">DC-DC 3.3V / 1A</text>
+    <text x="376" y="159" font-size="11">IN</text>
+    <text x="514" y="159" font-size="11" text-anchor="end">OUT</text>
+    <text x="463" y="188" font-size="11">GND</text>
+
+    <text x="560" y="228" text-anchor="middle">C3 100µF/16V</text>
+    <text x="560" y="244" text-anchor="middle">105℃ 電解</text>
+    <text x="580" y="158" font-size="13">+</text>
+
+    <text x="660" y="228" text-anchor="middle">C2 1µF/50V</text>
+    <text x="660" y="244" text-anchor="middle">X7R 積セラ</text>
+
+    <text x="740" y="128" font-size="13" font-weight="bold" text-anchor="middle">Seeed XIAO</text>
+    <text x="740" y="148" font-size="13" text-anchor="middle">ESP32C5 / C6</text>
+    <text x="686" y="124" font-size="11" text-anchor="end">3V3</text>
+    <text x="756" y="206" font-size="11">GND</text>
+
+    <text x="330" y="392" text-anchor="middle">LF-102B</text>
+    <text x="330" y="408" text-anchor="middle">クランプ式フェライト</text>
+    <text x="330" y="424" text-anchor="middle">(配線が長い場合)</text>
+
+    <text x="470" y="460" text-anchor="middle">C4 220µF/35V</text>
+    <text x="470" y="476" text-anchor="middle">105℃ 電源分岐バルク</text>
+    <text x="490" y="376" font-size="13">+</text>
+
+    <text x="695" y="346" font-size="14" font-weight="bold" text-anchor="middle">光電センサ</text>
+    <text x="695" y="366" font-size="12" text-anchor="middle">(投光 / 受光)</text>
+    <text x="713" y="398" font-size="11">GND</text>
+  </g>
+
+  <g fill="#111111" font-size="13">
+    <text x="40" y="498">・ESP32 XIAO は 3V3 ピンへ直接給電 (オンボード LDO をバイパス)</text>
+    <text x="40" y="518">・C1 は DC-DC 入力直近、C3 は出力直近、C2 は ESP32 の 3V3 パッド直近に配置</text>
+    <text x="40" y="538">・C4 は投光 LED のパルス駆動による電流谷を埋める電源分岐バルク</text>
+    <text x="40" y="558">・LF-102B はセンサ配線が長い場合に挿入 (分割クランプ式)</text>
+    <text x="40" y="578">・LED インジケータ回路 (回路1) も同じ 12〜24V 系統から給電</text>
+    <text x="40" y="598">・GND は全て共通 (筐体内共通グランド)</text>
+  </g>
+</svg>
