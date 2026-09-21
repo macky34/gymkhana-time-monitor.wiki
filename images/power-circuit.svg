@@ -110,8 +110,8 @@
     <text x="686" y="124" font-size="11" text-anchor="end">3V3</text>
     <text x="756" y="206" font-size="11">GND</text>
 
-    <text x="330" y="392" text-anchor="middle">LF-102B</text>
-    <text x="330" y="408" text-anchor="middle">クランプ式フェライト</text>
+    <text x="330" y="392" text-anchor="middle">LF-35B</text>
+    <text x="330" y="408" text-anchor="middle">クランプ式フェライト(適合4mm)</text>
     <text x="330" y="424" text-anchor="middle">(配線が長い場合)</text>
 
     <text x="470" y="460" text-anchor="middle">C4 220µF/35V</text>
@@ -127,7 +127,7 @@
     <text x="40" y="498">・ESP32 XIAO は 3V3 ピンへ直接給電 (オンボード LDO をバイパス)</text>
     <text x="40" y="518">・C1 は DC-DC 入力直近、C3 は出力直近、C2 は ESP32 の 3V3 パッド直近に配置</text>
     <text x="40" y="538">・C4 は投光 LED のパルス駆動による電流谷を埋める電源分岐バルク</text>
-    <text x="40" y="558">・LF-102B はセンサ配線が長い場合に挿入 (分割クランプ式)</text>
+    <text x="40" y="558">・LF-35B はセンサ配線が長い場合に挿入 (分割クランプ式、適合線外径4mm)</text>
     <text x="40" y="578">・LED インジケータ回路 (回路1) も同じ 12〜24V 系統から給電</text>
     <text x="40" y="598">・GND は全て共通 (筐体内共通グランド)</text>
   </g>
