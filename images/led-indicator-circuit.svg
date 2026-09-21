@@ -10,7 +10,7 @@
     <text x="40" y="62">・LED1/LED2 は同一回路</text>
     <text x="40" y="84">・ローサイド スイッチング</text>
     <text x="40" y="106">・GPIO=HIGH で LED 点灯</text>
-    <text x="40" y="128">・Ib ≈ (3.3-0.6)/10k ≈ 270µA</text>
+    <text x="40" y="128">・ゲート電流はほぼ0 (MOSFET)</text>
     <text x="40" y="150">・IF = 1mA (CRD で定電流)</text>
     <text x="40" y="172">・GND は全て共通</text>
   </g>
@@ -52,11 +52,15 @@
     <polygon points="352,81 347,92 341.4,85.6" fill="#111111" stroke="none"/>
     <path d="M315 103 V130"/>
     <circle cx="300" cy="160" r="30"/>
-    <path d="M285 142 V178" stroke-width="3"/>
-    <path d="M285 148 L315 130"/>
-    <path d="M285 172 L315 190"/>
-    <polygon points="307.5,185.5 294.9,183.2 299.5,175.4" fill="#111111" stroke="none"/>
-    <path d="M285 160 H250"/>
+    <!-- N-channel MOSFET symbol: insulated gate (offset) + 3-bar channel + drain/source leads -->
+    <path d="M283 145 V175" stroke-width="3"/>
+    <path d="M291 144 V151"/>
+    <path d="M291 157 V163"/>
+    <path d="M291 169 V176"/>
+    <path d="M291 147 L315 130"/>
+    <path d="M291 173 L315 190"/>
+    <polygon points="298,179 291,176 298,172" fill="#111111" stroke="none"/>
+    <path d="M283 160 H250"/>
     <rect x="190" y="151" width="60" height="18"/>
     <path d="M190 160 H170"/>
     <path d="M315 190 V220"/>
@@ -67,9 +71,9 @@
       <text x="340" y="46">1mA / 肩電圧 1.7V</text>
       <text x="362" y="96">LED1 OSO5PA5A33A-1MA</text>
       <text x="362" y="112">5mm オレンジ Vf1.8V (IF=1mA)</text>
-      <text x="345" y="158">2SC1815</text>
-      <text x="345" y="174">NPN 50V / 150mA</text>
-      <text x="220" y="144" text-anchor="middle">10kΩ 1/4W</text>
+      <text x="345" y="158">2SK1398</text>
+      <text x="345" y="174">Nch MOSFET 50V/100mA</text>
+      <text x="220" y="144" text-anchor="middle">220Ω 1/4W</text>
     </g>
   </g>
 
@@ -88,11 +92,15 @@
     <polygon points="352,81 347,92 341.4,85.6" fill="#111111" stroke="none"/>
     <path d="M315 103 V130"/>
     <circle cx="300" cy="160" r="30"/>
-    <path d="M285 142 V178" stroke-width="3"/>
-    <path d="M285 148 L315 130"/>
-    <path d="M285 172 L315 190"/>
-    <polygon points="307.5,185.5 294.9,183.2 299.5,175.4" fill="#111111" stroke="none"/>
-    <path d="M285 160 H250"/>
+    <!-- N-channel MOSFET symbol: insulated gate (offset) + 3-bar channel + drain/source leads -->
+    <path d="M283 145 V175" stroke-width="3"/>
+    <path d="M291 144 V151"/>
+    <path d="M291 157 V163"/>
+    <path d="M291 169 V176"/>
+    <path d="M291 147 L315 130"/>
+    <path d="M291 173 L315 190"/>
+    <polygon points="298,179 291,176 298,172" fill="#111111" stroke="none"/>
+    <path d="M283 160 H250"/>
     <rect x="190" y="151" width="60" height="18"/>
     <path d="M190 160 H170"/>
     <path d="M315 190 V220"/>
@@ -103,9 +111,9 @@
       <text x="340" y="46">1mA / 肩電圧 1.7V</text>
       <text x="362" y="96">LED2 OSO5PA5A33A-1MA</text>
       <text x="362" y="112">5mm オレンジ Vf1.8V (IF=1mA)</text>
-      <text x="345" y="158">2SC1815</text>
-      <text x="345" y="174">NPN 50V / 150mA</text>
-      <text x="220" y="144" text-anchor="middle">10kΩ 1/4W</text>
+      <text x="345" y="158">2SK1398</text>
+      <text x="345" y="174">Nch MOSFET 50V/100mA</text>
+      <text x="220" y="144" text-anchor="middle">220Ω 1/4W</text>
     </g>
   </g>
 </svg>
