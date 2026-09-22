@@ -221,7 +221,7 @@ flowchart TD
 
 ## 計測データの流れ(センサーモード)
 
-1. ESP32が発火瞬間を自機で打刻し UDP 3連送 → `internal/timing` が受信
+1. ESP32が発火瞬間を自機で打刻し UDP 3連送 → `internal/timing` が受信。ESP-NOW中継構成([[Sensor-Device]] §6)の場合、電波状況の良い方の1台(ホスト)だけがサーバーとUDPでやり取りし、もう1台(クライアント)が生成したtrigger/hb JSONを`sensor_id`/`boot_id`/`seq`を保持したままそのまま代理送信する透過プロキシとして動作するため、このサーバー側処理・プロトコル契約は一切変わらない
 2. `(sensor_id, boot_id, seq)` で重複排除し、全件を `sensor_events` に保存
 3. FIFOペアリング: start→READY最古の車に打刻 / goal→走行中最古の車を確定し `logs` へ(source=sensor)
 4. READY車がいないstartトリガーは「未割当走行中」(orphan run、メモリ上のFIFO)として保持。走行中の車がいないgoalトリガーは最古の未割当走行中とペアリングされ**未割当ログ**(driver/vehicle NULL)を生成。運営は出走タブから出走待ち列先頭の割当(adopt)や破棄ができ、`max_course_time_sec` 超過で失効。ペアリング対象が何も無いgoalトリガーのみ `orphan` トピックへ警告(運営がログタブから割当・削除で解消)

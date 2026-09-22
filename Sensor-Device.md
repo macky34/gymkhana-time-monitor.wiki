@@ -17,7 +17,7 @@
 - start / goal 各 1 台、計 2 台の ESP32 を使用します。ファームウェア・`config.h` とも完全に共通で、役割は基板上の物理スイッチ(D8、§2.5)で切り替えます。
 - ESP32 は起動時と 1 時間毎に RPi 上の chrony へ SNTP 同期し、遮断エッジを **割り込み(ISR)内で μs 打刻** してから UDP JSON で送信します。無線の遅延や再送は打刻時刻に影響しません(詳細は [[Timing-Accuracy]])。
 
-> **計画中**: RPi の内蔵アンテナでは電波が届かない会場向けに、2台のセンサーが ESP-NOW で直接通信し、電波状況の良い方だけが WiFi でサーバとやり取りする「中継モード」を追加予定です。両構成の比較図・詳細は [6. ESP-NOW 中継モード(計画)](#6-esp-now-中継モード計画)を参照してください。
+> RPi の内蔵アンテナでは電波が届かない会場向けに、2台のセンサーが ESP-NOW で直接通信し、電波状況の良い方だけが WiFi でサーバとやり取りする「中継モード」も選べます。両構成の比較図・詳細は [6. ESP-NOW 中継モード](#6-esp-now-中継モード)を参照してください。
 
 ## 2. ハードウェア
 
@@ -112,9 +112,9 @@
 - **E3Z-R61 の白線はカプラーに入れず個別に絶縁**します(空きピンに挿すと、後で誤って何かを繋いでしまう温床になります)。
 - 上のピン配置の線色は OMRON のものです。**KEYENCE を繋ぐ場合、ピン1 は「赤」**になります(§2.2.1)。**両メーカーを混在させるなら、カプラー側にピン番号と役割(+V / GND / 信号)を書いたラベルを貼る**と取り違えを防げます。
 
-### 2.3.2 パイロットランプ(外部LED)の配線(計画)
+### 2.3.2 パイロットランプ(外部LED)の配線
 
-筐体を組むとオンボード LED が外から見えなくなるため、外部 LED を 2 個(LED1 = 電源ランプ、従来の接続・同期状態表示の引き継ぎ、LED2 = パイロットランプとして打刻フラッシュ・ESP-NOW リンク状態などを表示)追加する予定です。どちらも同じローサイド スイッチング回路を使い、LED1 は緑、LED2 は橙で色分けします。
+筐体を組むとオンボード LED が外から見えなくなるため、外部 LED を 2 個(LED1 = 電源ランプ、従来の接続・同期状態表示の引き継ぎ、LED2 = パイロットランプとして打刻フラッシュ・ESP-NOW リンク状態などを表示)追加しています。どちらも同じローサイド スイッチング回路を使い、LED1 は緑、LED2 は橙で色分けします。
 
 ![LEDインジケータ駆動回路](images/led-indicator-circuit.svg)
 
@@ -166,8 +166,12 @@ C5 は u.FL コネクタにアンテナが付属していますが、GPIO によ
 
 ### 3.1 PlatformIO 環境構築
 
-1. [VS Code](https://code.visualstudio.com/) をインストールし、拡張機能 **PlatformIO IDE** を追加(または `pip install platformio` で CLI のみでも可)。
-2. リポジトリの `firmware/` ディレクトリを PlatformIO プロジェクトとして開きます。
+Linux機(RPi 等)であれば CLI と `config.h` 編集だけで完結します(§3.2〜3.4)。GUI で作業したい場合は [VS Code](https://code.visualstudio.com/) をインストールし、拡張機能 **PlatformIO IDE** を追加してリポジトリの `firmware/` ディレクトリをプロジェクトとして開いてください。
+
+```sh
+pipx install platformio        # 初回のみ。apt 版 PlatformIO は非互換のため使わない(下記「既知のセットアップ問題」参照)
+git clone <このリポジトリ> && cd gymkhana-time-monitor/firmware
+```
 
 `platformio.ini` には 2 つの env が定義されています(汎用ESP32 DevKit向けの `esp32dev` env は廃止済み。XIAO ESP32C5/C6のみ運用)。
 
@@ -221,7 +225,7 @@ WSL から書き込もうとして `--upload-port COM5` を指定しても動き
 | `ESPNOW_LMK` | (未定義) | 定義するとホスト-クライアント間のユニキャストESP-NOW通信(Relay/Config/TimeReq/TimeResp)を暗号化する(16バイト固定長の文字列、PMK・LMK双方に使用)。ブロードキャスト(Discover/Announce)は仕様上暗号化不可のため対象外 |
 | `DEBUG_FORCE_ROLE_START` / `_GOAL` | (未定義) | 定義すると物理スイッチを無視して start/goal を強制(排他、両方定義はビルドエラー)。ベンチテスト用 |
 | `DEBUG_FORCE_LINK_ESPNOW` / `_WIFI` | (未定義) | 定義すると物理スイッチを無視して ESP-NOW クライアント/WiFi 直結を強制(排他) |
-| `DEBUG_VERBOSE` | (未定義=OFF) | 定義すると LED1/LED2 状態遷移・NTP 同期状況をシリアルに周期出力(1秒毎、状態変化時は即時)。RSSI・ロール衝突・NTPオフセット実測ログを含む完全版は差分PRとして作り直し予定(未着手) |
+| `DEBUG_VERBOSE` | (未定義=OFF) | 定義すると LED1/LED2 状態遷移・NTP 同期状況・NTPオフセット実測値をシリアルに周期出力(1秒毎、状態変化時は即時)。ESP-NOW クライアント時は RSSI・ロール衝突状態も出力 |
 
 XIAO ESP32C6 用の設定例:
 
@@ -262,20 +266,22 @@ XIAO ESP32C5 用の設定例:
 USB でボードを接続し、`firmware/` ディレクトリで:
 
 ```sh
-# XIAO ESP32C5(既定)
-pio run -e seeed_xiao_esp32c5 -t upload
+pio run -e seeed_xiao_esp32c5                                      # ビルドのみ(XIAO ESP32C5、既定)
+pio run -e seeed_xiao_esp32c5 -t upload --upload-port /dev/ttyACM0 # 書き込み
 
-# XIAO ESP32C6
-pio run -e seeed_xiao_esp32c6 -t upload
+# XIAO ESP32C6 の場合は env を差し替え
+pio run -e seeed_xiao_esp32c6 -t upload --upload-port /dev/ttyACM0
 ```
 
-シリアルポートが複数ある場合は `--upload-port COM5` 等で指定します。
+シリアルポートが複数ある場合は `--upload-port` で対象を指定します(Windows は `COM5` 等)。省略すると自動検出を試みますが、複数台接続時は誤爆を避けるため明示指定を推奨します。
 
 ### 3.4 シリアルモニタ
 
 ```sh
-pio device monitor -b 115200
+pio device monitor -p /dev/ttyACM0 -b 115200
 ```
+
+`-p` は省略可能ですが、複数台接続時は`3.3`と同様に明示指定を推奨します。
 
 ### 3.5 WiFi認証情報のプロビジョニング
 
@@ -380,7 +386,7 @@ python tools/sensor-sim.py hb              # ハートビート送出ループ
 
 ## 6. ESP-NOW 中継モード
 
-> **実装状況**: main には ESP-NOW基盤(Discover/Announce/hb中継)、全チャンネル(1〜13、150ms滞在)ディスカバリ、ロール衝突検知、アップリンク断時のtriggerリトライキュー(3秒)、パイロットランプのRSSI周期パルス表示、ESP-NOW経由の4点式時刻同期(§6.3)、Long Rangeモード(`ESPNOW_LR_MODE`)、ESP-NOW通信の暗号化(`ESPNOW_LMK`)、start/goal 実行時切替、デバッグモード縮小版(`DEBUG_FORCE_ROLE_*`/`DEBUG_FORCE_LINK_*`で物理スイッチ上書き、`DEBUG_VERBOSE`でLED状態・NTP同期状況の周期ログ)、WiFiプロビジョニング(§3.5)、シリアル診断コマンド(§3.6)、配布用CI(§3.7)まで**すべてマージ済み**です(Phase 0〜7完了、2026-09-22)。**未実施**: 同一光電センサー出力の並列入力によるtrigger中継の精度実測、LRモード・暗号化の屋外/複数台実運用実測、GitHub Actions上でのタグpush実行確認(いずれも実機・現地環境が必要)。**未実装**: デバッグモード完全版(RSSI・ロール衝突・NTPオフセット実測ログ、#46との重複を整理した差分PRとして作り直し予定)。
+> **実装状況**: main には ESP-NOW基盤(Discover/Announce/hb中継)、全チャンネル(1〜13、150ms滞在)ディスカバリ、ロール衝突検知(検知時にセンサーが起動不能になっていたバグは修正済み)、アップリンク断時のtriggerリトライキュー(3秒)、パイロットランプのRSSI周期パルス表示、ESP-NOW経由の4点式時刻同期(§6.3)、Long Rangeモード(`ESPNOW_LR_MODE`)、ESP-NOW通信の暗号化(`ESPNOW_LMK`)、start/goal 実行時切替、デバッグモード完全版(`DEBUG_FORCE_ROLE_*`/`DEBUG_FORCE_LINK_*`で物理スイッチ上書き、`DEBUG_VERBOSE`でLED状態・NTP同期状況・RSSI・ロール衝突・NTPオフセット実測の周期ログ)、WiFiプロビジョニング(§3.5)、シリアル診断コマンド(§3.6)、配布用CI(§3.7、GitHub Actions上でのタグpush実行確認済み)まで**すべてマージ済み**です(Phase 0〜7完了、2026-09-22)。**未実施**: 同一光電センサー出力の並列入力によるtrigger中継の精度実測、LRモード・暗号化の屋外/複数台実運用実測(いずれも実機・現地環境が必要)。
 
 RPi(内蔵アンテナ)からセンサーまで距離があり WiFi が届かない会場向けに、2台のセンサーが ESP-NOW(WiFi とは別の ESP32 同士の直接無線プロトコル)で通信し、電波状況の良い方(ホスト)だけが WiFi でサーバとやり取りする構成を選べます。ホスト/クライアントは `LINK_SWITCH_GPIO`(D9)の物理スイッチで切り替えます(`INPUT_PULLUP`、GND 短絡 = ON = ESP-NOW クライアント、OPEN = OFF = WiFi 直結、安全側デフォルト)。**OFF のセンサーは常に ESP-NOW ホスト候補としても動作**するため、WiFi 直結のまま追加設定なしで中継役を兼務できます。**サーバ側(`internal/timing/`)は無改修**で成立する設計です。
 
@@ -540,15 +546,18 @@ stateDiagram-v2
     state "DISCOVERING 全チャンネルスキャン" as DISCOVERING
     state "TIME_SYNCING TimeReq/Resp交換" as TIME_SYNCING
     state "LINKED 通常運用" as LINKED
+    state "FAILED ロール衝突" as FAILED
 
     [*] --> INIT
     INIT --> DISCOVERING: スイッチ読取 SW=ON<br/>ESP-NOW初期化完了
+    DISCOVERING --> DISCOVERING: ホスト未発見<br/>チャンネルスイープ継続(タイムアウトなし)
     DISCOVERING --> TIME_SYNCING: Announce受信<br/>ユニキャストピア確立
+    DISCOVERING --> FAILED: Announceのhost roleが自分と同じ<br/>(設定ミス、リンク拒否)
+    FAILED --> FAILED: チャンネルスイープ継続<br/>相手のroleが変われば再判定
     TIME_SYNCING --> LINKED: 5サンプル取得<br/>最小遅延のoffset採用
     TIME_SYNCING --> DISCOVERING: TimeResp無応答タイムアウト
     LINKED --> TIME_SYNCING: 5分経過(定期再同期)
     LINKED --> DISCOVERING: Announce途絶10秒 / 連続送信失敗5回
-    DISCOVERING --> [*]: 60秒経過しても未発見 ESP.restart()
 ```
 
 **ホスト側(SW=OFF):**
@@ -573,3 +582,11 @@ stateDiagram-v2
 ```
 
 ホストは自分の Uplink 状態のみを LED に反映します。クライアントの LED はホストの `uplink_ok` フラグ(Announce に含まれる)を見て、ESP-NOW は繋がっているがホストのサーバ接続が死んでいる状態を独自に表示します。
+
+### 6.6 トラブルシュート(ESP-NOW中継)
+
+| 症状 | 確認・対処 |
+|---|---|
+| クライアントのLED2が探索中(遅い点滅)のまま繋がらない(ホスト未検出) | ホスト側(SW=OFF)が起動しているか、Wi-Fiに接続済みか(未接続でもESP-NOWホストとしては機能するが、`WiFi.mode(WIFI_STA)`実行前は動作しない)。シリアル診断コマンド`status`(§3.6)でクライアント側の`link mode`・`uplink状態`を確認。ホスト未検出でも全13チャンネルのスイープを無期限に継続するため、時間経過での自動復旧は待たず配線・電源を確認する |
+| チャンネルが一致しない(ホストのAPが会場で別チャンネルに切り替わった) | クライアントは起動時・再探索時に1〜13ch(150ms滞在)を毎回スイープするため、通常は自動追従する。復帰しない場合はホスト側のWi-Fi接続自体が切れていないか(`status`コマンドでホストの`uplink state`を確認)、あるいはクライアント側が古いピア情報のまま(`[espnow] host announce timed out, re-discovering`のログが出ているか)を確認 |
+| ロール重複(両センサーが同じstart/goalに設定されている) | クライアント側シリアルに`[espnow] ROLE COLLISION: host announced the same role as this client, refusing to link`が出力される。LED2は`RoleCollision`背景パターン(超高速点滅)。物理スイッチ(§2.5)またはconfig.hの`DEBUG_FORCE_ROLE_*`で片方の役割を訂正する。修正前はこの状態のままセンサーが起動不能になる既知バグがあったが解消済み(setup()が正しくFailed状態に遷移し、シリアル出力・LED表示とも継続する) |
