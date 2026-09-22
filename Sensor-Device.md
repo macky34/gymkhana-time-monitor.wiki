@@ -215,13 +215,13 @@ WSL から書き込もうとして `--upload-port COM5` を指定しても動き
 | `PILOT_LED_GPIO` | `11`(C5)/`16`(C6) | 外部 LED2(パイロットランプ)の GPIO。**両ボードとも D6**。MOSFET 経由で GPIO HIGH 点灯 |
 | `MODE_SWITCH_GPIO` | `8`(C5)/`19`(C6) | start/goal 切替スイッチの GPIO。**両ボードとも D8**(§2.5) |
 | `LINK_SWITCH_GPIO` | `9`(C5)/`20`(C6) | ESP-NOW 切替スイッチの GPIO。**両ボードとも D9**(§6.1) |
+| `ESPNOW_CHANNEL` | `6` | ESP-NOW の固定チャンネル(会場 AP のチャンネルに合わせる)。**Phase 4(全チャンネルディスカバリ)マージ後は不要になり削除される予定** |
 | `DEFAULT_LOCKOUT_MS` | `10000` | サーバから設定取得できなかった場合のデバウンスロックアウト(ms単位の内部フォールバック値。サーバ側の設定・ワイヤプロトコルは秒単位で、既定10秒に相当) |
 | `LED_ACTIVE_LOW` | (未定義=0) | LED1 が Low 点灯なら `1`。外部 LED1・LED2 とも MOSFET 経由で GPIO HIGH 点灯のため既定 `0`(未定義のまま) |
 | `USE_EXTERNAL_ANTENNA` | (未定義=0) | XIAO C6 で外部 u.FL アンテナを使うなら `1`。**C5 では無効**(アンテナ切替機構が無いため未定義のままでよい) |
-| `ESPNOW_LR_MODE` | (未定義=OFF) | ESP-NOW Long Range モードを試すなら定義。失敗時は自動的に通常レートへフォールバック。既定OFF、屋外実測後に判断(§6) |
 | `DEBUG_FORCE_ROLE_START` / `_GOAL` | (未定義) | 定義すると物理スイッチを無視して start/goal を強制(排他、両方定義はビルドエラー)。ベンチテスト用 |
 | `DEBUG_FORCE_LINK_ESPNOW` / `_WIFI` | (未定義) | 定義すると物理スイッチを無視して ESP-NOW クライアント/WiFi 直結を強制(排他) |
-| `DEBUG_VERBOSE` | (未定義=OFF) | 定義すると RSSI・LED1/LED2 状態遷移・NTP 同期状況をシリアルに周期出力(1秒毎、状態変化時は即時) |
+| `DEBUG_VERBOSE` | (未定義=OFF) | 定義すると LED1/LED2 状態遷移・NTP 同期状況をシリアルに周期出力(1秒毎、状態変化時は即時)。RSSI 表示は Phase 4 マージ後に追加予定 |
 
 XIAO ESP32C6 用の設定例:
 
@@ -352,7 +352,7 @@ python tools/sensor-sim.py hb              # ハートビート送出ループ
 
 ## 6. ESP-NOW 中継モード
 
-> **実装状況(Phase 6 + デバッグモードまで完了)**: ESP-NOW基盤(Discover/Announce/hb中継)、start/goal 実行時切替、全チャンネル(1〜13、150ms滞在)ディスカバリ、ロール衝突検知(ホストと同じロールなら接続拒否・パイロットランプ高速点滅)、アップリンク断時のtriggerリトライキュー(3秒)、パイロットランプのRSSI周期パルス表示(強=1回/中=2回/弱=3回、5秒毎)、ESP-NOW経由の4点式時刻同期(§6.3、5分毎再同期、`ntp_offset_ms`実測反映)、Long Rangeモード(`ESPNOW_LR_MODE`、既定OFF、フォールバック付き)、デバッグモード(`DEBUG_FORCE_ROLE_*`/`DEBUG_FORCE_LINK_*`で物理スイッチ上書き、`DEBUG_VERBOSE`でRSSI・LED状態・NTPステータスの周期ログ)まで実装済みです。**未実施**: 同一光電センサー出力の並列入力によるtrigger中継の精度実測、LRモードの屋外距離・RSSI実測(いずれも実機・現地環境が必要)。**未実装**: 暗号化・配布用ビルド(Phase 7)。
+> **実装状況**: main には ESP-NOW基盤(Discover/Announce/hb中継、固定チャンネル)、start/goal 実行時切替、デバッグモード縮小版(`DEBUG_FORCE_ROLE_*`/`DEBUG_FORCE_LINK_*`で物理スイッチ上書き、`DEBUG_VERBOSE`でLED状態・NTP同期状況の周期ログ)までマージ済みです。全チャンネル(1〜13、150ms滞在)ディスカバリ、ロール衝突検知、アップリンク断時のtriggerリトライキュー(3秒)、パイロットランプのRSSI周期パルス表示、ESP-NOW経由の4点式時刻同期(§6.3)、Long Rangeモード(`ESPNOW_LR_MODE`)、デバッグモード完全版(RSSI表示を含む`DEBUG_VERBOSE`)は実装・実機検証済みで、PRとしてマージ待ちです(マージ後にこのページも追随して更新します)。**未実施**: 同一光電センサー出力の並列入力によるtrigger中継の精度実測、LRモードの屋外距離・RSSI実測(いずれも実機・現地環境が必要)。**未実装**: 暗号化・配布用ビルド(Phase 7)。
 
 RPi(内蔵アンテナ)からセンサーまで距離があり WiFi が届かない会場向けに、2台のセンサーが ESP-NOW(WiFi とは別の ESP32 同士の直接無線プロトコル)で通信し、電波状況の良い方(ホスト)だけが WiFi でサーバとやり取りする構成を選べます。ホスト/クライアントは `LINK_SWITCH_GPIO`(D9)の物理スイッチで切り替えます(`INPUT_PULLUP`、GND 短絡 = ON = ESP-NOW クライアント、OPEN = OFF = WiFi 直結、安全側デフォルト)。**OFF のセンサーは常に ESP-NOW ホスト候補としても動作**するため、WiFi 直結のまま追加設定なしで中継役を兼務できます。**サーバ側(`internal/timing/`)は無改修**で成立する設計です。
 
