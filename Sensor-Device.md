@@ -118,12 +118,19 @@
 
 ![LEDインジケータ駆動回路](images/led-indicator-circuit.svg)
 
-センサー信号(フォトカプラ経由、共通GND版・非絶縁)・ESP32・電源部(12〜24V → 3.3V)も含めた回路は次のとおりです。
+センサー信号(フォトカプラ経由、共通GND版・非絶縁)・ESP32・電源部(12〜24V → 5V)も含めた回路は次のとおりです。
 
 ![センサー信号 + 電源部回路](images/power-circuit.svg)
 
-- 部品: CRD(定電流ダイオード)E-102(1mA)+ LED + Nチャンネル MOSFET 2SK1398(NEC、TO-92S、50V/100mA)+ ゲート直列抵抗 220Ω(LED1・LED2それぞれに1組ずつ)。LED は同シリーズ(OptoSupply 5mm低消費、IF=1mA)で LED1(電源ランプ)が緑 OSG58A5A33A-1MA(Vf 2.8V typ、2180mcd)、LED2(パイロットランプ)が橙 OSO5PA5A33A-1MA(Vf 1.8V typ、1120mcd)。CRD により電源電圧の変動に関わらず常時 1mA の定電流で LED を駆動し、GPIO が 12〜24V 系統に直接触れないよう MOSFET で緩衝します。
-- GPIO は HIGH で点灯。MOSFET はゲート電流がほぼゼロなのでバイポーラトランジスタのようなベース電流計算は不要で、220Ω はゲート容量の充放電による発振防止用の直列抵抗です。緑 LED は Vf が橙より約1V高いですが、CRD のヘッドルームは12V入力でも9V超あるため動作に問題ありません。
+- 部品: CRD(定電流ダイオード)E-102(1mA)+ LED + Nチャンネル MOSFET 2SK1398(NEC、TO-92S、50V/100mA)+ ゲート直列抵抗 220Ω + ゲートプルダウン抵抗 10kΩ(LED1・LED2それぞれに1組ずつ)。LED は同シリーズ(OptoSupply 5mm低消費、IF=1mA)で LED1(電源ランプ)が緑 OSG58A5A33A-1MA(Vf 2.8V typ、2180mcd)、LED2(パイロットランプ)が橙 OSO5PA5A33A-1MA(Vf 1.8V typ、1120mcd)。CRD により電源電圧の変動に関わらず常時 1mA の定電流で LED を駆動し、GPIO が 12〜24V 系統に直接触れないよう MOSFET で緩衝します。
+- GPIO は HIGH で点灯。MOSFET はゲート電流がほぼゼロなのでバイポーラトランジスタのようなベース電流計算は不要で、220Ω はゲート容量の充放電による発振防止用の直列抵抗です。Gate-GND間の10kΩプルダウンは、GPIO が能動的に駆動していない間(起動直後など)にゲートがフローティングになり静電気・誘導ノイズで LED が誤点灯するのを防ぎます。緑 LED は Vf が橙より約1V高いですが、CRD のヘッドルームは12V入力でも9V超あるため動作に問題ありません。
+
+#### 2.3.3 電源部(12〜24V → 5V)
+
+- **逆接保護**: PchパワーMOSFET Q1(MTB060P06I3、60V/-16.7A、Rds(on)=57mΩ)によるハイサイド方式。Source=VIN+側、Drain=DC-DC入力側。Gate-GND間はR2(10kΩ)でプルダウンし、正常時にVgsを負にしてオンさせる。入力最大24Vでプルダウンのみだとゲート耐圧(Vgs(max)=±20V)を超え得るため、Gate-Source間にツェナーD2(BZX55C9V1、9.1V)を追加してVgsを-9.1Vにクランプする。**D2のカソードはSource(VIN)側、アノードはGate側**(逆にするとVgsが-0.7V程度で頭打ちになりMOSFETが十分にオンしない)。
+- **DC-DCコンバータ**: M78AR05-1(5V/1A、入力6.5〜32V対応)。入力直近にC1(10µF/50V 積層セラミック)、出力直近にC3(100µF/16V 105℃電解)を配置。
+- **XIAOへの給電**: XIAOの **3V3ピンは出力専用**(オンボードLDOの出力)であり、直接給電はできない(実機で起動不可を確認済み)。給電はXIAOの **5V/VBUSピン** へ行い、オンボードLDOが3.3Vを生成する。DC-DC出力とXIAOの5V/VBUSピンの間には逆流防止ダイオードD3(ショットキー 60V1A 11EQS06)を挿入する(アノード=DC-DC側、カソード=XIAO側)。これはUSB接続時にXIAOの5V/VBUSネット(USBコネクタのVBUSと同一)からDC-DC出力側へ電流が逆流するのを防ぐためで、Seeed公式Wiki([Pin Multiplexing With Seeed Studio XIAO ESP32C6](https://wiki.seeedstudio.com/xiao_pin_multiplexing_esp32c6/))が明記している推奨構成。
+- C2(1µF/50V 積層セラミック)はXIAOの3V3(OUT)パッド直近の任意バイパスで、必須ではない。
 
 ### 2.4 XIAO ESP32C6 / C5 のピンと注意点
 

@@ -13,6 +13,7 @@
     <text x="40" y="128">・ゲート電流はほぼ0 (MOSFET)</text>
     <text x="40" y="150">・IF = 1mA (CRD で定電流)</text>
     <text x="40" y="172">・GND は全て共通</text>
+    <text x="40" y="194">・Gate-GND間10kΩプルダウン(誤点灯防止)</text>
   </g>
 
   <!-- ===== +12-24V bus ===== -->
@@ -63,6 +64,12 @@
     <path d="M283 160 H250"/>
     <rect x="190" y="151" width="60" height="18"/>
     <path d="M190 160 H170"/>
+    <!-- gate pulldown resistor (prevents floating-gate false triggering) -->
+    <circle cx="265" cy="160" r="3.5" fill="#111111" stroke="none"/>
+    <path d="M265 160 V183"/>
+    <rect x="256" y="183" width="18" height="22"/>
+    <path d="M265 205 V215"/>
+    <path d="M253 215 H277"/><path d="M257 221 H273"/><path d="M261 227 H269"/>
     <path d="M315 190 V220"/>
     <path d="M303 220 H327"/><path d="M307 226 H323"/><path d="M311 232 H319"/>
     <g fill="#111111" stroke="none" font-size="13">
@@ -74,6 +81,8 @@
       <text x="345" y="158">2SK1398</text>
       <text x="345" y="174">Nch MOSFET 50V/100mA</text>
       <text x="220" y="144" text-anchor="middle">220Ω 1/4W</text>
+      <text x="280" y="198" font-size="12">10kΩ</text>
+      <text x="280" y="212" font-size="10.5">(プルダウン)</text>
     </g>
   </g>
 
@@ -103,6 +112,12 @@
     <path d="M283 160 H250"/>
     <rect x="190" y="151" width="60" height="18"/>
     <path d="M190 160 H170"/>
+    <!-- gate pulldown resistor (prevents floating-gate false triggering) -->
+    <circle cx="265" cy="160" r="3.5" fill="#111111" stroke="none"/>
+    <path d="M265 160 V183"/>
+    <rect x="256" y="183" width="18" height="22"/>
+    <path d="M265 205 V215"/>
+    <path d="M253 215 H277"/><path d="M257 221 H273"/><path d="M261 227 H269"/>
     <path d="M315 190 V220"/>
     <path d="M303 220 H327"/><path d="M307 226 H323"/><path d="M311 232 H319"/>
     <g fill="#111111" stroke="none" font-size="13">
@@ -114,6 +129,8 @@
       <text x="345" y="158">2SK1398</text>
       <text x="345" y="174">Nch MOSFET 50V/100mA</text>
       <text x="220" y="144" text-anchor="middle">220Ω 1/4W</text>
+      <text x="280" y="198" font-size="12">10kΩ</text>
+      <text x="280" y="212" font-size="10.5">(プルダウン)</text>
     </g>
   </g>
 </svg>
