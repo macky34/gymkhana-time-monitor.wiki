@@ -1,7 +1,5 @@
 GitHub Actions によるCI/CDの構成とリリース手順です。定義ファイルは `.github/workflows/ci.yml`。ビルドの前提条件は [[Architecture]]、成果物の配置・起動は [[Server-Setup]] を参照してください。
 
-> 歴史的経緯: 当初はGitLab CI(`.gitlab-ci.yml`)だったが、GitHub Actionsに移行済み(`.gitlab-ci.yml` は削除)。
-
 ## トリガー(動作条件)
 
 ```yaml
@@ -39,15 +37,17 @@ go test -race -count=1 ./...
 
 ### firmware(別ワークフロー `firmware.yml`)
 
-ESP32ファームウェア(`firmware/`)のビルド検証は、Goとはライフサイクルが独立しているため**別ワークフロー** `.github/workflows/firmware.yml` で行う。GitHub標準の `paths` フィルタにより、`firmware/**` に変更があるPR・pushでのみ起動する(外部アクションは使わない)。
+ESP32ファームウェア(`firmware/`)のCIは、Goとはライフサイクルが独立しているため**別ワークフロー** `.github/workflows/firmware.yml` で行う。
 
-**env毎にジョブを分けている。** 並列化に加え、env毎にツールチェーンキャッシュを独立させる目的もある(下記参照)。
+**build ジョブ**: GitHub標準の `paths` フィルタにより、`firmware/**` に変更があるPR・pushでのみ起動する(外部アクションは使わない)。**env毎にジョブを分けている。** 並列化に加え、env毎にツールチェーンキャッシュを独立させる目的もある。
 
-- matrix: `seeed_xiao_esp32c6` / `seeed_xiao_esp32c5`(汎用ESP32 DevKit向けの `esp32dev` envは廃止済み)
+- matrix: `seeed_xiao_esp32c6` / `seeed_xiao_esp32c5`
 - `fail-fast: false`。1つ落ちても他envの結果を見たい
 - キャッシュの `key` と `restore-keys` は**必ずenv単位にする**。共通にすると他envの汚染されたキャッシュが復元され、分離した意味が無くなる
 - esptool はPythonの依存モジュールを同梱しないため、`intelhex` 等をPlatformIOと同じPython環境へ導入するステップを置いている(詳細は [[Sensor-Device]] §3.1「既知のセットアップ問題」)
 - `config.h` は台毎の識別情報を持ちgitignoreされているため、`config.h.example` からコピーして生成する。コンパイルが通るかのみを見る
+
+**release / publish ジョブ**: `refs/tags/v*` のときのみ実行。WiFi認証情報を含まない配布用 `config.h`(`firmware/tools/gen_dist_config.py` で生成)でビルドし、`esptool merge_bin` でbootloader/partition-table/appを単一の `.bin` に結合して `timemon-firmware-esp32c5.bin` / `timemon-firmware-esp32c6.bin` として GitHub Release へ添付する(Goの `release` ジョブと同じRelease)。書き込み手順は [[Sensor-Device]] §3.7 を参照。
 
 書き込み・設定手順は [[Sensor-Device]] を参照。
 

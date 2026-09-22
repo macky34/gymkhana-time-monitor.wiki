@@ -17,7 +17,7 @@
 | パス | ヘッダー |
 |---|---|
 | `/static/*` | `public, max-age=604800`(7日) |
-| `/api/drivers/{id}/icon`, `/api/vehicles/{id}/icon` | `?v=<icon_rev>` が正の整数として付いていれば `public, max-age=604800`(7日、内容アドレス化されたURLなので安全)。付いていない・不正な場合は従来通り `no-cache` + `ETag`(毎回再検証、304対応)。404(該当id・アイコン無し)は常に `no-store`(後からアイコンが付く可能性があるため) |
+| `/api/drivers/{id}/icon`, `/api/vehicles/{id}/icon` | `?v=<icon_rev>` が正の整数として付いていれば `public, max-age=604800`(7日、内容アドレス化されたURLなので安全)。付いていない・不正な場合は `no-cache` + `ETag`(毎回再検証、304対応)。404(該当id・アイコン無し)は常に `no-store`(後からアイコンが付く可能性があるため) |
 | `/api/stream` | `no-cache` + `X-Accel-Buffering: no`(SSE) |
 
 ## ルート一覧
@@ -179,8 +179,6 @@
 | `directory` | `{"rev": N}` — ユーザー/車両マスタ(アイコン含む)が変わったことを知らせる変更カウンタ。中身は載せず「REST再取得のトリガー」専用。プロセス再起動で0にリセットされる(購読側は値の変化のみを見る) | ユーザー/車両/紐づけ/アイコン変更時 / 公開 |
 
 購読分け(各テンプレートのJSが指定): monitor=`ranking,on_course,queue,time,directory,settings` / ranking=`ranking,time,directory,settings` / mypage=`queue,on_course,time,settings` / admin=全トピック。
-
-> 補足: `directory` トピックは後発追加(ユーザー・車両・紐づけの変更通知)。旧設計書のトピック表には存在しない。
 
 ## センサーUDPプロトコル(要点)
 

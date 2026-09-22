@@ -114,7 +114,7 @@
 
 ### 2.3.2 パイロットランプ(外部LED)の配線
 
-筐体を組むとオンボード LED が外から見えなくなるため、外部 LED を 2 個(LED1 = 電源ランプ、従来の接続・同期状態表示の引き継ぎ、LED2 = パイロットランプとして打刻フラッシュ・ESP-NOW リンク状態などを表示)追加しています。どちらも同じローサイド スイッチング回路を使い、LED1 は緑、LED2 は橙で色分けします。
+筐体を組むとオンボード LED が外から見えなくなるため、外部 LED を 2 個(LED1 = 電源ランプ、接続・同期状態を表示、LED2 = パイロットランプとして打刻フラッシュ・ESP-NOW リンク状態などを表示)追加しています。どちらも同じローサイド スイッチング回路を使い、LED1 は緑、LED2 は橙で色分けします。
 
 ![LEDインジケータ駆動回路](images/led-indicator-circuit.svg)
 
@@ -173,7 +173,7 @@ pipx install platformio        # 初回のみ。apt 版 PlatformIO は非互換�
 git clone <このリポジトリ> && cd gymkhana-time-monitor/firmware
 ```
 
-`platformio.ini` には 2 つの env が定義されています(汎用ESP32 DevKit向けの `esp32dev` env は廃止済み。XIAO ESP32C5/C6のみ運用)。
+`platformio.ini` には XIAO ESP32C5/C6 の 2 つの env が定義されています。
 
 ```ini
 [seeed_xiao]
@@ -190,7 +190,7 @@ board = seeed-xiao-esp32-c5
 
 #### 既知のセットアップ問題
 
-環境構築時に実際に踏んだものです。いずれも `platformio.ini` の問題ではなく、ツールチェーン側の事情です。
+いずれも `platformio.ini` の問題ではなく、ツールチェーン側の事情です。
 
 | 症状 | 原因と対処 |
 |---|---|
@@ -201,7 +201,7 @@ board = seeed-xiao-esp32-c5
 
 WSL から書き込もうとして `--upload-port COM5` を指定しても動きません。**WSL2 は Windows の COM ポートを直接扱えない**ためです(`usbipd-win` で USB ごと渡せば `/dev/ttyACM0` として見えます)。素直に Windows 側の PlatformIO から書き込むのが簡単です。
 
-> **なぜ platform-seeedboards?** XIAO 系(C5/C6)は Seeed 公式の [platform-seeedboards](https://github.com/Seeed-Studio/platform-seeedboards) に統一しています。ESP32-C5 のボード定義はコミュニティフォーク [pioarduino](https://github.com/pioarduino/platform-espressif32)(以前 C6 で使っていたもの)にはまだ無く、Seeed の当該リポジトリにしか存在しないためです。C5/C6 を同じ platform に載せることで、XIAO 系 2 台が同じ Arduino core バージョンで揃います。`1.0.0` タグ(Arduino core 3.3.7)にピン留めしています。
+> **なぜ platform-seeedboards?** XIAO 系(C5/C6)は Seeed 公式の [platform-seeedboards](https://github.com/Seeed-Studio/platform-seeedboards) に統一しています。ESP32-C5 のボード定義はコミュニティフォーク [pioarduino](https://github.com/pioarduino/platform-espressif32)にはまだ無く、Seeed の当該リポジトリにしか存在しないためです。C5/C6 を同じ platform に載せることで、XIAO 系 2 台が同じ Arduino core バージョンで揃います。`1.0.0` タグ(Arduino core 3.3.7)にピン留めしています。
 
 ### 3.2 config.h の作成
 
@@ -285,7 +285,7 @@ pio device monitor -p /dev/ttyACM0 -b 115200
 
 ### 3.5 WiFi認証情報のプロビジョニング
 
-`config.h`に`WIFI_SSID`/`WIFI_PASS`を定義していれば、これまで通りそれを使う(開発ビルド向け、ビルド時に埋め込まれる)。**両方とも未定義**の場合は配布ビルド向けのプロビジョニングモードになり、起動時にNVS(不揮発メモリ)から認証情報を読み込む。NVSに保存されていなければ、シリアルコンソールでSSID・パスワードの入力を一度だけ求め、入力後はNVSに保存して次回起動以降は再入力不要になる。配布用バイナリ(WIFI_SSID/PASS非埋め込み)にはパスワードが一切含まれないため、公開リポジトリのReleaseに添付しても安全。
+`config.h`に`WIFI_SSID`/`WIFI_PASS`を定義していれば、そのまま使う(開発ビルド向け、ビルド時に埋め込まれる)。**両方とも未定義**の場合は配布ビルド向けのプロビジョニングモードになり、起動時にNVS(不揮発メモリ)から認証情報を読み込む。NVSに保存されていなければ、シリアルコンソールでSSID・パスワードの入力を一度だけ求め、入力後はNVSに保存して次回起動以降は再入力不要になる。配布用バイナリ(WIFI_SSID/PASS非埋め込み)にはパスワードが一切含まれないため、公開リポジトリのReleaseに添付しても安全。
 
 ### 3.6 シリアル診断コマンド
 
@@ -353,7 +353,7 @@ start/goalロール・WiFi直結/ESP-NOW切替は物理スイッチ(§2.5・§6.
 | トリガー不発 | ①LED が点灯(準備完了)か ②配線: プルアップが 3.3V か、共通 GND があるか ③センサーがダークオン設定か(遮ると出力が Low になるかテスターで確認。**3.3V プルアップを接続した状態で 0.8V 未満**であること。ESP32 の Low 判定閾値は 0.25×3.3V=0.825V なので、1V 前後だと Low と認識されない) ④`SENSOR_GPIO` の番号が実配線と一致するか ⑤サーバ側: `timemon` が UDP :9999 で待受けているか、`tools/sensor-sim.py trigger start` で疎通確認 |
 | 多重検知(1 台で複数トリガー) | ロックアウト(既定10秒)内のエッジは破棄されるのが正常。それでも多重になる場合はロックアウトを延長、またはセンサー光軸の調整(ミラーや車体の隙間で複数回遮断されていないか) |
 | 設定取得失敗ログ `[config] fetch failed` | `RPI_HTTP_PORT` がサーバの待受ポートと一致するか。失敗時は `DEFAULT_LOCKOUT_MS` で動作を継続するので致命的ではない |
-| ホットスポット切断後、LED が速い点滅のまま復帰しない(シリアルに `wifi:sta is connecting, return error` が連続出力される) | 起動時にAPが無い、または稼働中に切断された場合の再接続処理(issue #35)。5秒毎に`WiFi.disconnect()`→`WiFi.begin()`で再試行し、5分以上復帰しなければ自動的に`ESP.restart()`する(以前は手動での再起動が必要だった)。会場ホットスポットを先に起動しておけば発生しない |
+| ホットスポット切断後、LED が速い点滅のまま復帰しない(シリアルに `wifi:sta is connecting, return error` が連続出力される) | 起動時にAPが無い、または稼働中に切断された場合、5秒毎に`WiFi.disconnect()`→`WiFi.begin()`で再試行し、5分以上復帰しなければ自動的に`ESP.restart()`する。会場ホットスポットを先に起動しておけば発生しない |
 
 ## 5. プロトコル仕様(要点)
 
@@ -394,7 +394,7 @@ RPi(内蔵アンテナ)からセンサーまで距離があり WiFi が届かな
 
 ```mermaid
 flowchart LR
-    subgraph LEGACY["a. 従来構成 — WiFi直結"]
+    subgraph LEGACY["a. 既定構成 — WiFi直結"]
         direction TB
         PB1["光電センサー<br/>START"]
         PB2["光電センサー<br/>GOAL"]
@@ -461,12 +461,9 @@ sequenceDiagram
 
     Note over C: Announce受信でチャンネルを ch_h に固定
     C->>C: esp_now_add_peer(mac_h, ch_h) ユニキャストピア登録
-    C->>H: PairReq {sensor_id} ユニキャスト
-    H->>H: esp_now_add_peer(mac_c, ch_h)
-    H-->>C: PairAck {accepted, server_ok}
 
-    Note over C,H: ペアリング完了 → 時刻同期フェーズへ
-    Note over C: 60秒経過してもAnnounce未受信なら ESP.restart()
+    Note over C,H: ピア登録完了 → 時刻同期フェーズへ
+    Note over C: Announce未受信のままでも<br/>1〜13chのスイープを継続(タイムアウトなし)
 ```
 
 ### 6.3 時刻同期(ESP-NOW経由)
@@ -529,7 +526,7 @@ sequenceDiagram
     end
 
     rect rgb(255, 248, 235)
-        Note over H,S: ホスト自身の分は従来どおり直接UDP
+        Note over H,S: ホスト自身のセンサー分は直接UDP
         H->>S: UDP trigger / hb(自機のセンサー)
         S-->>H: UDP 応答(config)
     end

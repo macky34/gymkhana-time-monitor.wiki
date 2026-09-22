@@ -59,7 +59,7 @@ defaults.json         イベント作成フォームの初期値(embed。実行D
 
 ### アイコンキャッシュ(icon_rev)
 
-driver/vehicleのアイコンURL(`GET /api/{drivers,vehicles}/{id}/icon`)は `?v=<icon_rev>` を付けることで内容アドレス化され、ブラウザは最大7日キャッシュできる(`?v=` 無し、または数値として不正な場合は従来通り毎回ETag再検証)。`icon_rev` はアイコン変更(`internal/store/helpers.go` の `setIcon`)のたび `MAX(icon_rev+1, 現在unix秒)` で単調増加し、DBスナップショット復元(`snapshots/premigrate-*`・hourly VACUUM)でrev値が巻き戻っても同じrevが別バイト列を指すことがないよう設計されている。クライアント側(`web/static/app.js` の `avatarIntoKind`)は `has_icon`/`icon_rev` の隣にペアで載る値をそのままURLに埋め込むだけで、以前のようなグローバルなキャッシュバスター(`iconRev = Date.now()`、SSE `directory` 受信毎に手動bump)は不要になった — 再描画のたびにpayloadから正しいrevが自然に手に入るため。
+driver/vehicleのアイコンURL(`GET /api/{drivers,vehicles}/{id}/icon`)は `?v=<icon_rev>` を付けることで内容アドレス化され、ブラウザは最大7日キャッシュできる(`?v=` 無し、または数値として不正な場合は毎回ETag再検証)。`icon_rev` はアイコン変更(`internal/store/helpers.go` の `setIcon`)のたび `MAX(icon_rev+1, 現在unix秒)` で単調増加し、DBスナップショット復元(`snapshots/premigrate-*`・hourly VACUUM)でrev値が巻き戻っても同じrevが別バイト列を指すことがないよう設計されている。クライアント側(`web/static/app.js` の `avatarIntoKind`)は `has_icon`/`icon_rev` の隣にペアで載る値をそのままURLに埋め込むだけでよく、グローバルなキャッシュバスターは不要 — 再描画のたびにpayloadから正しいrevが自然に手に入るため。
 
 ### events — イベント(1行=1イベント)
 
@@ -186,7 +186,7 @@ final_ms・ヒート番号・順位はすべて保存しない導出値(`interna
 
 ## ランキング・集計仕様 (internal/domain)
 
-旧設計書(DESIGN.md/CONTRACTS.md、リポジトリから削除済み)から移植した確定仕様。実装は `internal/domain/`(純関数・I/Oなし)、テーブル駆動テストが実行可能な仕様書を兼ねる。
+確定仕様。実装は `internal/domain/`(純関数・I/Oなし)、テーブル駆動テストが実行可能な仕様書を兼ねる。
 
 - **集計単位** = `(driver_id, vehicle_id)` の組み合わせ。紐づけ(entries)ではなくlogsの実走行から導出。
 - **換算排気量** (`ConvertedCC`): EV→換算なし(クラスは常に "EV")。rotary→`cc × rotary係数 × (過給なら turbo_gasoline係数)`。gasoline→`cc × (過給なら turbo_gasoline係数)`。diesel→`cc × (過給なら turbo_diesel係数)`。小数点以下切り捨て。`supercharger` 係数は意図的に未使用(車両は過給有無のboolのみ持ち、過給は常にturbo_*係数を適用)。
@@ -197,7 +197,7 @@ final_ms・ヒート番号・順位はすべて保存しない導出値(`interna
 
 ## マルチイベント設計
 
-- 元設計は「1DB=1イベント(settingsテーブル1行)」だったが、現在は「1DB=複数イベント(eventsテーブル、activeは常に最大1つ)」に改訂済み。
+- 1DB=複数イベント(eventsテーブル、activeは常に最大1つ)。
 - アクティブ1件の保証は部分ユニークインデックス `CREATE UNIQUE INDEX idx_events_single_active ON events(status) WHERE status='active'` によりDBレベルで強制。アプリ側の事前チェック(`ErrActiveEventExists`)をすり抜けた同時作成もこの制約で失敗する。
 - `drivers` / `vehicles` / `entries` / `class_defs` はイベント横断のグローバル資産、`queue` / `logs` は特定イベント所有、`sensor_events` / `audit` は任意参照(NULL可)。運用上の意味は [[Event-Guide]] を参照。
 - イベント終了(close)は on_course が空であることを確認 → waiting全キャンセル → `status='closed'` + `closed_at_ms` 打刻、の順で行われる(`internal/web/admin_events.go`)。
