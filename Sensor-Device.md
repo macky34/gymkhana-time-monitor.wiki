@@ -218,10 +218,10 @@ WSL から書き込もうとして `--upload-port COM5` を指定しても動き
 | `DEFAULT_LOCKOUT_MS` | `10000` | サーバから設定取得できなかった場合のデバウンスロックアウト(ms単位の内部フォールバック値。サーバ側の設定・ワイヤプロトコルは秒単位で、既定10秒に相当) |
 | `LED_ACTIVE_LOW` | (未定義=0) | LED1 が Low 点灯なら `1`。外部 LED1・LED2 とも MOSFET 経由で GPIO HIGH 点灯のため既定 `0`(未定義のまま) |
 | `USE_EXTERNAL_ANTENNA` | (未定義=0) | XIAO C6 で外部 u.FL アンテナを使うなら `1`。**C5 では無効**(アンテナ切替機構が無いため未定義のままでよい) |
-| `ESPNOW_LMK` | (未定義) | 定義するとホスト-クライアント間のユニキャストESP-NOW通信(Relay/Config/TimeReq/TimeResp)を暗号化する(16バイト固定長の文字列、PMK・LMK双方に使用)。ブロードキャスト(Discover/Announce)は仕様上暗号化不可のため対象外。マージ待ち(PR #50) |
+| `ESPNOW_LMK` | (未定義) | 定義するとホスト-クライアント間のユニキャストESP-NOW通信(Relay/Config/TimeReq/TimeResp)を暗号化する(16バイト固定長の文字列、PMK・LMK双方に使用)。ブロードキャスト(Discover/Announce)は仕様上暗号化不可のため対象外 |
 | `DEBUG_FORCE_ROLE_START` / `_GOAL` | (未定義) | 定義すると物理スイッチを無視して start/goal を強制(排他、両方定義はビルドエラー)。ベンチテスト用 |
 | `DEBUG_FORCE_LINK_ESPNOW` / `_WIFI` | (未定義) | 定義すると物理スイッチを無視して ESP-NOW クライアント/WiFi 直結を強制(排他) |
-| `DEBUG_VERBOSE` | (未定義=OFF) | 定義すると LED1/LED2 状態遷移・NTP 同期状況をシリアルに周期出力(1秒毎、状態変化時は即時)。RSSI・ロール衝突・NTPオフセット実測ログはPR #45(完全版デバッグモード)マージ後に追加予定 |
+| `DEBUG_VERBOSE` | (未定義=OFF) | 定義すると LED1/LED2 状態遷移・NTP 同期状況をシリアルに周期出力(1秒毎、状態変化時は即時)。RSSI・ロール衝突・NTPオフセット実測ログを含む完全版は差分PRとして作り直し予定(未着手) |
 
 XIAO ESP32C6 用の設定例:
 
@@ -277,11 +277,11 @@ pio run -e seeed_xiao_esp32c6 -t upload
 pio device monitor -b 115200
 ```
 
-### 3.5 WiFi認証情報のプロビジョニング(マージ待ち、PR #49)
+### 3.5 WiFi認証情報のプロビジョニング
 
 `config.h`に`WIFI_SSID`/`WIFI_PASS`を定義していれば、これまで通りそれを使う(開発ビルド向け、ビルド時に埋め込まれる)。**両方とも未定義**の場合は配布ビルド向けのプロビジョニングモードになり、起動時にNVS(不揮発メモリ)から認証情報を読み込む。NVSに保存されていなければ、シリアルコンソールでSSID・パスワードの入力を一度だけ求め、入力後はNVSに保存して次回起動以降は再入力不要になる。配布用バイナリ(WIFI_SSID/PASS非埋め込み)にはパスワードが一切含まれないため、公開リポジトリのReleaseに添付しても安全。
 
-### 3.6 シリアル診断コマンド(マージ待ち、PR #51)
+### 3.6 シリアル診断コマンド
 
 現場でのトラブルシュート用に、`pio device monitor`等でシリアルに接続した状態でコマンドを入力できる(常時有効、`DEBUG_VERBOSE`不要)。
 
@@ -290,6 +290,20 @@ pio device monitor -b 115200
 | `status` | role・link mode(WiFi直結/ESP-NOWクライアント)・uplink状態・NTP同期状況を表示。ESP-NOWクライアントならRSSI・ロール衝突・ホストのアップリンク生死も表示 |
 | `restart` | `ESP.restart()`で手動再起動 |
 | `help` | コマンド一覧を表示 |
+
+### 3.7 配布用ビルド(現場で焼くだけの利用者向け)
+
+開発フロー(§3.1〜3.4、`pio`でビルド・書き込み)とは別に、ファームウェアを変更しない**書き込むだけの利用者向け**にesptoolのみで完結する配布フローがある。
+
+`vX.Y.Z`形式のタグをpushすると、GitHub Actions(`.github/workflows/firmware.yml`)がWiFi認証情報を含まない`config.h`(`WIFI_SSID`/`WIFI_PASS`未定義、§3.5のプロビジョニングモード)でC5/C6両方をビルドし、`esptool merge_bin`でbootloader・partition-table・appを単一の`.bin`ファイル(`timemon-firmware-esp32c5.bin`/`timemon-firmware-esp32c6.bin`)に結合してGitHub Releaseへ添付する。結合済みイメージは各セグメントのオフセットが埋め込まれているため、書き込み先は常に`0x0`でよい。
+
+```sh
+pip install esptool
+esptool.py --chip esp32c5 write_flash 0x0 timemon-firmware-esp32c5.bin
+# シリアルコンソール(`screen /dev/ttyACM0 115200` 等)で起動ログを見ながらWiFi SSID/PASSを入力(初回のみ、§3.5参照)
+```
+
+start/goalロール・WiFi直結/ESP-NOW切替は物理スイッチ(§2.5・§6.1)で決まるため、配布バイナリはボードごとに1種類ずつ(C5用・C6用)のみで全構成をカバーできる。
 
 正常起動時のログ例:
 
@@ -366,7 +380,7 @@ python tools/sensor-sim.py hb              # ハートビート送出ループ
 
 ## 6. ESP-NOW 中継モード
 
-> **実装状況**: main には ESP-NOW基盤(Discover/Announce/hb中継、固定チャンネル)、start/goal 実行時切替、デバッグモード縮小版(`DEBUG_FORCE_ROLE_*`/`DEBUG_FORCE_LINK_*`で物理スイッチ上書き、`DEBUG_VERBOSE`でLED状態・NTP同期状況の周期ログ)までマージ済みです。全チャンネル(1〜13、150ms滞在)ディスカバリ、ロール衝突検知、アップリンク断時のtriggerリトライキュー(3秒)、パイロットランプのRSSI周期パルス表示、ESP-NOW経由の4点式時刻同期(§6.3)、Long Rangeモード(`ESPNOW_LR_MODE`)、デバッグモード完全版(RSSI表示を含む`DEBUG_VERBOSE`)は実装・実機検証済みで、PRとしてマージ待ちです(マージ後にこのページも追随して更新します)。**未実施**: 同一光電センサー出力の並列入力によるtrigger中継の精度実測、LRモードの屋外距離・RSSI実測(いずれも実機・現地環境が必要)。**未実装**: 暗号化・配布用ビルド(Phase 7)。
+> **実装状況**: main には ESP-NOW基盤(Discover/Announce/hb中継)、全チャンネル(1〜13、150ms滞在)ディスカバリ、ロール衝突検知、アップリンク断時のtriggerリトライキュー(3秒)、パイロットランプのRSSI周期パルス表示、ESP-NOW経由の4点式時刻同期(§6.3)、Long Rangeモード(`ESPNOW_LR_MODE`)、ESP-NOW通信の暗号化(`ESPNOW_LMK`)、start/goal 実行時切替、デバッグモード縮小版(`DEBUG_FORCE_ROLE_*`/`DEBUG_FORCE_LINK_*`で物理スイッチ上書き、`DEBUG_VERBOSE`でLED状態・NTP同期状況の周期ログ)、WiFiプロビジョニング(§3.5)、シリアル診断コマンド(§3.6)、配布用CI(§3.7)まで**すべてマージ済み**です(Phase 0〜7完了、2026-09-22)。**未実施**: 同一光電センサー出力の並列入力によるtrigger中継の精度実測、LRモード・暗号化の屋外/複数台実運用実測、GitHub Actions上でのタグpush実行確認(いずれも実機・現地環境が必要)。**未実装**: デバッグモード完全版(RSSI・ロール衝突・NTPオフセット実測ログ、#46との重複を整理した差分PRとして作り直し予定)。
 
 RPi(内蔵アンテナ)からセンサーまで距離があり WiFi が届かない会場向けに、2台のセンサーが ESP-NOW(WiFi とは別の ESP32 同士の直接無線プロトコル)で通信し、電波状況の良い方(ホスト)だけが WiFi でサーバとやり取りする構成を選べます。ホスト/クライアントは `LINK_SWITCH_GPIO`(D9)の物理スイッチで切り替えます(`INPUT_PULLUP`、GND 短絡 = ON = ESP-NOW クライアント、OPEN = OFF = WiFi 直結、安全側デフォルト)。**OFF のセンサーは常に ESP-NOW ホスト候補としても動作**するため、WiFi 直結のまま追加設定なしで中継役を兼務できます。**サーバ側(`internal/timing/`)は無改修**で成立する設計です。
 
