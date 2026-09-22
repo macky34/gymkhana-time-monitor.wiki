@@ -205,8 +205,8 @@ WSL から書き込もうとして `--upload-port COM5` を指定しても動き
 
 | 設定項目 | 既定値(example) | 説明 |
 |---|---|---|
-| `WIFI_SSID` | `"timemon-lan"` | 会場 WiFi(RPi のホットスポット / LAN)の SSID |
-| `WIFI_PASS` | `"changeme"` | WiFi パスワード |
+| `WIFI_SSID` | `"timemon-lan"` | 会場 WiFi(RPi のホットスポット / LAN)の SSID。**両方とも未定義**にすると配布ビルド向けのプロビジョニングモードになる(下記参照) |
+| `WIFI_PASS` | `"changeme"` | WiFi パスワード。同上 |
 | `RPI_HOST` | `"192.168.50.1"` | RPi の IP。UDP 送信先・SNTP サーバ・設定取得先を兼ねる |
 | `RPI_UDP_PORT` | `9999` | トリガー / ハートビートの UDP ポート |
 | `RPI_HTTP_PORT` | `8080` | `GET /api/internal/sensor-config`(ロックアウト取得)用 HTTP ポート |
@@ -215,13 +215,13 @@ WSL から書き込もうとして `--upload-port COM5` を指定しても動き
 | `PILOT_LED_GPIO` | `11`(C5)/`16`(C6) | 外部 LED2(パイロットランプ)の GPIO。**両ボードとも D6**。MOSFET 経由で GPIO HIGH 点灯 |
 | `MODE_SWITCH_GPIO` | `8`(C5)/`19`(C6) | start/goal 切替スイッチの GPIO。**両ボードとも D8**(§2.5) |
 | `LINK_SWITCH_GPIO` | `9`(C5)/`20`(C6) | ESP-NOW 切替スイッチの GPIO。**両ボードとも D9**(§6.1) |
-| `ESPNOW_CHANNEL` | `6` | ESP-NOW の固定チャンネル(会場 AP のチャンネルに合わせる)。**Phase 4(全チャンネルディスカバリ)マージ後は不要になり削除される予定** |
 | `DEFAULT_LOCKOUT_MS` | `10000` | サーバから設定取得できなかった場合のデバウンスロックアウト(ms単位の内部フォールバック値。サーバ側の設定・ワイヤプロトコルは秒単位で、既定10秒に相当) |
 | `LED_ACTIVE_LOW` | (未定義=0) | LED1 が Low 点灯なら `1`。外部 LED1・LED2 とも MOSFET 経由で GPIO HIGH 点灯のため既定 `0`(未定義のまま) |
 | `USE_EXTERNAL_ANTENNA` | (未定義=0) | XIAO C6 で外部 u.FL アンテナを使うなら `1`。**C5 では無効**(アンテナ切替機構が無いため未定義のままでよい) |
+| `ESPNOW_LMK` | (未定義) | 定義するとホスト-クライアント間のユニキャストESP-NOW通信(Relay/Config/TimeReq/TimeResp)を暗号化する(16バイト固定長の文字列、PMK・LMK双方に使用)。ブロードキャスト(Discover/Announce)は仕様上暗号化不可のため対象外。マージ待ち(PR #50) |
 | `DEBUG_FORCE_ROLE_START` / `_GOAL` | (未定義) | 定義すると物理スイッチを無視して start/goal を強制(排他、両方定義はビルドエラー)。ベンチテスト用 |
 | `DEBUG_FORCE_LINK_ESPNOW` / `_WIFI` | (未定義) | 定義すると物理スイッチを無視して ESP-NOW クライアント/WiFi 直結を強制(排他) |
-| `DEBUG_VERBOSE` | (未定義=OFF) | 定義すると LED1/LED2 状態遷移・NTP 同期状況をシリアルに周期出力(1秒毎、状態変化時は即時)。RSSI 表示は Phase 4 マージ後に追加予定 |
+| `DEBUG_VERBOSE` | (未定義=OFF) | 定義すると LED1/LED2 状態遷移・NTP 同期状況をシリアルに周期出力(1秒毎、状態変化時は即時)。RSSI・ロール衝突・NTPオフセット実測ログはPR #45(完全版デバッグモード)マージ後に追加予定 |
 
 XIAO ESP32C6 用の設定例:
 
@@ -276,6 +276,20 @@ pio run -e seeed_xiao_esp32c6 -t upload
 ```sh
 pio device monitor -b 115200
 ```
+
+### 3.5 WiFi認証情報のプロビジョニング(マージ待ち、PR #49)
+
+`config.h`に`WIFI_SSID`/`WIFI_PASS`を定義していれば、これまで通りそれを使う(開発ビルド向け、ビルド時に埋め込まれる)。**両方とも未定義**の場合は配布ビルド向けのプロビジョニングモードになり、起動時にNVS(不揮発メモリ)から認証情報を読み込む。NVSに保存されていなければ、シリアルコンソールでSSID・パスワードの入力を一度だけ求め、入力後はNVSに保存して次回起動以降は再入力不要になる。配布用バイナリ(WIFI_SSID/PASS非埋め込み)にはパスワードが一切含まれないため、公開リポジトリのReleaseに添付しても安全。
+
+### 3.6 シリアル診断コマンド(マージ待ち、PR #51)
+
+現場でのトラブルシュート用に、`pio device monitor`等でシリアルに接続した状態でコマンドを入力できる(常時有効、`DEBUG_VERBOSE`不要)。
+
+| コマンド | 内容 |
+|---|---|
+| `status` | role・link mode(WiFi直結/ESP-NOWクライアント)・uplink状態・NTP同期状況を表示。ESP-NOWクライアントならRSSI・ロール衝突・ホストのアップリンク生死も表示 |
+| `restart` | `ESP.restart()`で手動再起動 |
+| `help` | コマンド一覧を表示 |
 
 正常起動時のログ例:
 
