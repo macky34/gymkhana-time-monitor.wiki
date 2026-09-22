@@ -143,8 +143,8 @@
 | 項目 | 値 | 説明 |
 |---|---|---|
 | センサー入力 | **D1 = GPIO0** 推奨 | `#define SENSOR_GPIO 0`。C6 と物理的に同じ D1 ピンなので配線はそのまま挿し替え可能(GPIO 番号だけ違う) |
-| 外部 LED1(電源ランプ) | **D0 = GPIO1**(**active-high**) | `#define STATUS_LED_GPIO 1` + `#define LED_ACTIVE_LOW 0`。MOSFET 経由で GPIO HIGH 点灯(回路は §2.3.2)。オンボード LED(GPIO27)はヘッダーに出ていない専用ピンのため外部回路を接続できず、未使用のまま(ファームからも参照しない) |
-| 外部 LED2(パイロットランプ) | **D10 = GPIO10** | `#define PILOT_LED_GPIO 10`。MOSFET 経由で GPIO HIGH 点灯 |
+| 外部 LED1(電源ランプ) | **D5 = GPIO24**(**active-high**) | `#define STATUS_LED_GPIO 24` + `#define LED_ACTIVE_LOW 0`。MOSFET 経由で GPIO HIGH 点灯(回路は §2.3.2)。オンボード LED(GPIO27)はヘッダーに出ていない専用ピンのため外部回路を接続できず、未使用のまま(ファームからも参照しない) |
+| 外部 LED2(パイロットランプ) | **D6 = GPIO11** | `#define PILOT_LED_GPIO 11`。MOSFET 経由で GPIO HIGH 点灯 |
 | アンテナ切替 | **無し** | GPIO 制御の RF スイッチを持たず、u.FL アンテナ固定。`USE_EXTERNAL_ANTENNA` は無効(未定義のままでよい) |
 | WiFi バンド | **2.4GHz 固定**(ファーム側で強制) | C5 は 2.4/5GHz デュアルバンド機。会場 AP は 2.4GHz 帯のみのため、ファームウェアが起動時に `WiFi.setBandMode(WIFI_BAND_MODE_2G_ONLY)` を呼んで固定する(5GHz を走査しない分、接続・再接続が速い) |
 
@@ -200,8 +200,8 @@ WSL から書き込もうとして `--upload-port COM5` を指定しても動き
 | `RPI_UDP_PORT` | `9999` | トリガー / ハートビートの UDP ポート |
 | `RPI_HTTP_PORT` | `8080` | `GET /api/internal/sensor-config`(ロックアウト取得)用 HTTP ポート |
 | `SENSOR_GPIO` | `27` | 光電センサー出力を接続する GPIO(10kΩ プルアップ→3.3V)。立ち下がり=遮断 |
-| `STATUS_LED_GPIO` | `2` | 外部 LED1(電源ランプ)の GPIO。オンボード LED のピンをそのまま流用し、筐体外へ MOSFET 経由で引き出す(§2.3.2) |
-| `PILOT_LED_GPIO` | `10`(C5)/`18`(C6) | 外部 LED2(パイロットランプ)の GPIO。D10、MOSFET 経由で GPIO HIGH 点灯 |
+| `STATUS_LED_GPIO` | `24`(C5)/`0`(C6) | 外部 LED1(電源ランプ)の GPIO。C5 は D5、C6 は D0。MOSFET 経由で筐体外に駆動(§2.3.2) |
+| `PILOT_LED_GPIO` | `11`(C5)/`18`(C6) | 外部 LED2(パイロットランプ)の GPIO。C5 は D6、C6 は D10。MOSFET 経由で GPIO HIGH 点灯 |
 | `DEFAULT_LOCKOUT_MS` | `10000` | サーバから設定取得できなかった場合のデバウンスロックアウト(ms単位の内部フォールバック値。サーバ側の設定・ワイヤプロトコルは秒単位で、既定10秒に相当) |
 | `LED_ACTIVE_LOW` | (未定義=0) | LED1 が Low 点灯なら `1`。外部 LED1・LED2 とも MOSFET 経由で GPIO HIGH 点灯のため既定 `0`(未定義のまま) |
 | `USE_EXTERNAL_ANTENNA` | (未定義=0) | XIAO C6 で外部 u.FL アンテナを使うなら `1`。**C5 では無効**(アンテナ切替機構が無いため未定義のままでよい) |
@@ -216,7 +216,7 @@ XIAO ESP32C6 用の設定例:
 #define RPI_UDP_PORT 9999
 #define RPI_HTTP_PORT 8080
 #define SENSOR_GPIO 1          // D1 (GPIO1)
-#define STATUS_LED_GPIO 15     // 外部LED1(電源ランプ、オンボードLEDのピンを流用)
+#define STATUS_LED_GPIO 0      // D0、外部LED1(電源ランプ)
 #define PILOT_LED_GPIO 18      // D10、外部LED2(パイロットランプ)
 #define USE_EXTERNAL_ANTENNA 0 // 1=外部u.FLアンテナ
 #define DEFAULT_LOCKOUT_MS 10000 // 10秒
@@ -232,8 +232,8 @@ XIAO ESP32C5 用の設定例:
 #define RPI_UDP_PORT 9999
 #define RPI_HTTP_PORT 8080
 #define SENSOR_GPIO 0          // D1 (GPIO0) -- C6 と同じ物理ピン
-#define STATUS_LED_GPIO 27     // 外部LED1(電源ランプ、オンボードLEDのピンを流用)
-#define PILOT_LED_GPIO 10      // D10、外部LED2(パイロットランプ)
+#define STATUS_LED_GPIO 24     // D5、外部LED1(電源ランプ)
+#define PILOT_LED_GPIO 11      // D6、外部LED2(パイロットランプ)
 #define DEFAULT_LOCKOUT_MS 10000 // 10秒
 // USE_EXTERNAL_ANTENNA は定義しない(C5 はアンテナ切替機構が無い)
 ```
