@@ -215,7 +215,6 @@ WSL から書き込もうとして `--upload-port COM5` を指定しても動き
 | `PILOT_LED_GPIO` | `11`(C5)/`16`(C6) | 外部 LED2(パイロットランプ)の GPIO。**両ボードとも D6**。MOSFET 経由で GPIO HIGH 点灯 |
 | `MODE_SWITCH_GPIO` | `8`(C5)/`19`(C6) | start/goal 切替スイッチの GPIO。**両ボードとも D8**(§2.5) |
 | `LINK_SWITCH_GPIO` | `9`(C5)/`20`(C6) | ESP-NOW 切替スイッチの GPIO。**両ボードとも D9**(§6.1) |
-| `ESPNOW_CHANNEL` | `6` | ESP-NOW クライアントの固定チャンネル(会場 AP と同じチャンネルに合わせる)。実装中(Phase 3)の暫定値で、将来のチャンネル自動追従で不要になる予定 |
 | `DEFAULT_LOCKOUT_MS` | `10000` | サーバから設定取得できなかった場合のデバウンスロックアウト(ms単位の内部フォールバック値。サーバ側の設定・ワイヤプロトコルは秒単位で、既定10秒に相当) |
 | `LED_ACTIVE_LOW` | (未定義=0) | LED1 が Low 点灯なら `1`。外部 LED1・LED2 とも MOSFET 経由で GPIO HIGH 点灯のため既定 `0`(未定義のまま) |
 | `USE_EXTERNAL_ANTENNA` | (未定義=0) | XIAO C6 で外部 u.FL アンテナを使うなら `1`。**C5 では無効**(アンテナ切替機構が無いため未定義のままでよい) |
@@ -233,7 +232,6 @@ XIAO ESP32C6 用の設定例:
 #define PILOT_LED_GPIO 16      // D6、外部LED2(パイロットランプ)
 #define MODE_SWITCH_GPIO 19    // D8、start/goal切替スイッチ
 #define LINK_SWITCH_GPIO 20    // D9、ESP-NOW切替スイッチ
-#define ESPNOW_CHANNEL 6       // Phase 3暫定: 固定チャンネル(会場APと合わせる)
 #define USE_EXTERNAL_ANTENNA 0 // 1=外部u.FLアンテナ
 #define DEFAULT_LOCKOUT_MS 10000 // 10秒
 ```
@@ -251,7 +249,6 @@ XIAO ESP32C5 用の設定例:
 #define PILOT_LED_GPIO 11      // D6、外部LED2(パイロットランプ)
 #define MODE_SWITCH_GPIO 8     // D8、start/goal切替スイッチ
 #define LINK_SWITCH_GPIO 9     // D9、ESP-NOW切替スイッチ
-#define ESPNOW_CHANNEL 6       // Phase 3暫定: 固定チャンネル(会場APと合わせる)
 #define DEFAULT_LOCKOUT_MS 10000 // 10秒
 // USE_EXTERNAL_ANTENNA は定義しない(C5 はアンテナ切替機構が無い)
 ```
@@ -351,7 +348,7 @@ python tools/sensor-sim.py hb              # ハートビート送出ループ
 
 ## 6. ESP-NOW 中継モード
 
-> **実装状況(Phase 3まで完了)**: ESP-NOW基盤(Discover応答・Announceビーコン・hb中継・パイロットランプのリンク状態表示)は実装済みです。start/goal の実行時切替(`MODE_SWITCH_GPIO`)は完了済み。**未実装**: チャンネル自動追従(現状は `ESPNOW_CHANNEL` 固定値、§3.2)、ロール衝突検知、アップリンク断時のリトライ猶予(Phase 4)、ESP-NOW経由の時刻同期・trigger中継(Phase 5)、LongRange対応(Phase 6)、暗号化・配布用ビルド(Phase 7)。
+> **実装状況(Phase 4まで完了)**: ESP-NOW基盤(Discover/Announce/hb中継)、start/goal 実行時切替、全チャンネル(1〜13、150ms滞在)ディスカバリ、ロール衝突検知(ホストと同じロールなら接続拒否・パイロットランプ高速点滅)、アップリンク断時のtriggerリトライキュー(3秒)、パイロットランプのRSSI周期パルス表示(強=1回/中=2回/弱=3回、5秒毎)まで実装済みです。**未実装**: ESP-NOW経由の時刻同期・trigger中継(Phase 5)、LongRange対応(Phase 6)、暗号化・配布用ビルド(Phase 7)。
 
 RPi(内蔵アンテナ)からセンサーまで距離があり WiFi が届かない会場向けに、2台のセンサーが ESP-NOW(WiFi とは別の ESP32 同士の直接無線プロトコル)で通信し、電波状況の良い方(ホスト)だけが WiFi でサーバとやり取りする構成を選べます。ホスト/クライアントは `LINK_SWITCH_GPIO`(D9)の物理スイッチで切り替えます(`INPUT_PULLUP`、GND 短絡 = ON = ESP-NOW クライアント、OPEN = OFF = WiFi 直結、安全側デフォルト)。**OFF のセンサーは常に ESP-NOW ホスト候補としても動作**するため、WiFi 直結のまま追加設定なしで中継役を兼務できます。**サーバ側(`internal/timing/`)は無改修**で成立する設計です。
 
