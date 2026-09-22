@@ -386,7 +386,7 @@ python tools/sensor-sim.py hb              # ハートビート送出ループ
 
 ## 6. ESP-NOW 中継モード
 
-> **実装状況**: main には ESP-NOW基盤(Discover/Announce/hb中継)、全チャンネル(1〜13、150ms滞在)ディスカバリ、ロール衝突検知(検知時にセンサーが起動不能になっていたバグは修正済み)、アップリンク断時のtriggerリトライキュー(3秒)、パイロットランプのRSSI周期パルス表示、ESP-NOW経由の4点式時刻同期(§6.3)、Long Rangeモード(`ESPNOW_LR_MODE`)、ESP-NOW通信の暗号化(`ESPNOW_LMK`)、start/goal 実行時切替、デバッグモード完全版(`DEBUG_FORCE_ROLE_*`/`DEBUG_FORCE_LINK_*`で物理スイッチ上書き、`DEBUG_VERBOSE`でLED状態・NTP同期状況・RSSI・ロール衝突・NTPオフセット実測の周期ログ)、WiFiプロビジョニング(§3.5)、シリアル診断コマンド(§3.6)、配布用CI(§3.7、GitHub Actions上でのタグpush実行確認済み)まで**すべてマージ済み**です(Phase 0〜7完了、2026-09-22)。**未実施**: 同一光電センサー出力の並列入力によるtrigger中継の精度実測、LRモード・暗号化の屋外/複数台実運用実測(いずれも実機・現地環境が必要)。
+> ESP-NOW基盤(Discover/Announce/hb中継)、全チャンネル(1〜13、150ms滞在)ディスカバリ、ロール衝突検知、アップリンク断時のtriggerリトライキュー(3秒)、パイロットランプのRSSI周期パルス表示、4点式時刻同期(§6.3)、Long Rangeモード(`ESPNOW_LR_MODE`)、通信の暗号化(`ESPNOW_LMK`)、start/goal 実行時切替、デバッグモード(`DEBUG_FORCE_ROLE_*`/`DEBUG_FORCE_LINK_*`・`DEBUG_VERBOSE`)、WiFiプロビジョニング(§3.5)、シリアル診断コマンド(§3.6)、配布用CI(§3.7)を実装しています。**未実施**: 同一光電センサー出力の並列入力によるtrigger中継の精度実測、LRモード・暗号化の屋外/複数台実運用実測(いずれも実機・現地環境が必要)。
 
 RPi(内蔵アンテナ)からセンサーまで距離があり WiFi が届かない会場向けに、2台のセンサーが ESP-NOW(WiFi とは別の ESP32 同士の直接無線プロトコル)で通信し、電波状況の良い方(ホスト)だけが WiFi でサーバとやり取りする構成を選べます。ホスト/クライアントは `LINK_SWITCH_GPIO`(D9)の物理スイッチで切り替えます(`INPUT_PULLUP`、GND 短絡 = ON = ESP-NOW クライアント、OPEN = OFF = WiFi 直結、安全側デフォルト)。**OFF のセンサーは常に ESP-NOW ホスト候補としても動作**するため、WiFi 直結のまま追加設定なしで中継役を兼務できます。**サーバ側(`internal/timing/`)は無改修**で成立する設計です。
 
@@ -589,4 +589,4 @@ stateDiagram-v2
 |---|---|
 | クライアントのLED2が探索中(遅い点滅)のまま繋がらない(ホスト未検出) | ホスト側(SW=OFF)が起動しているか、Wi-Fiに接続済みか(未接続でもESP-NOWホストとしては機能するが、`WiFi.mode(WIFI_STA)`実行前は動作しない)。シリアル診断コマンド`status`(§3.6)でクライアント側の`link mode`・`uplink状態`を確認。ホスト未検出でも全13チャンネルのスイープを無期限に継続するため、時間経過での自動復旧は待たず配線・電源を確認する |
 | チャンネルが一致しない(ホストのAPが会場で別チャンネルに切り替わった) | クライアントは起動時・再探索時に1〜13ch(150ms滞在)を毎回スイープするため、通常は自動追従する。復帰しない場合はホスト側のWi-Fi接続自体が切れていないか(`status`コマンドでホストの`uplink state`を確認)、あるいはクライアント側が古いピア情報のまま(`[espnow] host announce timed out, re-discovering`のログが出ているか)を確認 |
-| ロール重複(両センサーが同じstart/goalに設定されている) | クライアント側シリアルに`[espnow] ROLE COLLISION: host announced the same role as this client, refusing to link`が出力される。LED2は`RoleCollision`背景パターン(超高速点滅)。物理スイッチ(§2.5)またはconfig.hの`DEBUG_FORCE_ROLE_*`で片方の役割を訂正する。修正前はこの状態のままセンサーが起動不能になる既知バグがあったが解消済み(setup()が正しくFailed状態に遷移し、シリアル出力・LED表示とも継続する) |
+| ロール重複(両センサーが同じstart/goalに設定されている) | クライアント側シリアルに`[espnow] ROLE COLLISION: host announced the same role as this client, refusing to link`が出力される。LED2は`RoleCollision`背景パターン(超高速点滅)。物理スイッチ(§2.5)またはconfig.hの`DEBUG_FORCE_ROLE_*`で片方の役割を訂正する |
