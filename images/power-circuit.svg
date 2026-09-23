@@ -124,12 +124,13 @@
     <text x="247" y="147" font-size="10">S</text>
     <text x="217" y="167" font-size="10">G</text>
     <text x="300" y="146" font-size="11">D2 BZX55C9V1</text>
-    <text x="300" y="160" font-size="10.5">9.1V(ゲート保護)</text>
+    <text x="300" y="160" font-size="10.5">9.1V</text>
     <text x="188" y="203" font-size="11" text-anchor="end">Rg 10kΩ</text>
     <text x="210" y="248" font-size="11" text-anchor="middle">Q1: 逆接保護(ハイサイド、D=VIN+側/S=負荷側)</text>
 
     <text x="400" y="146" font-size="11" text-anchor="middle">TVS1</text>
-    <text x="400" y="160" font-size="10.5" text-anchor="middle">45V</text>
+    <text x="420" y="160" font-size="10.5">AW01-30</text>
+    <text x="420" y="174" font-size="10.5">30V1W</text>
 
     <text x="480" y="236" text-anchor="middle">C1 10µF/50V</text>
     <text x="480" y="252" text-anchor="middle">X7S 積セラ</text>
@@ -287,11 +288,12 @@
     <text x="40" y="796">　DC-DC出力側への逆流を防ぐ(アノード=DC-DC側、カソード=XIAO側)。Seeed公式Wiki(xiao_pin_multiplexing_esp32c6)記載の推奨構成</text>
     <text x="40" y="814">・Q1(PchMOSFET)は Drain=VIN+側、Source=負荷(DC-DC入力)側のハイサイド逆接保護(ボディダイオードの向きに注意。D=負荷側にすると保護が効かない)</text>
     <text x="40" y="832">　D2(ツェナー)はG-S間のVgsを-9.1Vにクランプし、入力最大24Vでもゲート耐圧(Vgs(max)=±20V)を超えないようにする。カソード=Source側、アノード=Gate側</text>
-    <text x="40" y="850">・F1(ポリスイッチ)は入力直列の自己復帰型ヒューズ。TVS1はQ1直後の正のサージ電圧をクランプ(スタンドオフ45V、本来は30V級が望ましいが入手性を優先)</text>
-    <text x="40" y="868">・C1 は DC-DC 入力直近、C3 は出力直近、C5 は XIAO の 5V ピン直近(WiFi送信バースト電流の過渡応答用)に配置。C2(1µF)は 3V3(OUT)直近の任意バイパス</text>
-    <text x="40" y="886">・C4 は投光 LED のパルス駆動による電流谷を埋める電源分岐バルク。フェライト LF-35B より上流側(分岐点側)にのみ設置可能</text>
-    <text x="40" y="904">・LF-35B はクランプ式で、センサーケーブルの+/0V/信号の3線をまとめて挟む(1線だけではコモンモードフィルタとして機能しない)</text>
-    <text x="40" y="922">・LED インジケータ回路・フォトカプラは Q1/TVS で保護された後の 12〜24V 系統から給電(Q1 上流からは分岐しないこと)</text>
-    <text x="40" y="940">・フォトカプラは ESP32 と同じ系統から DC-DC 給電されるため GND 共通(非絶縁)。R2=4.7kΩ はプルアップ引き下げ速度とCTRマージンを両立</text>
+    <text x="40" y="850">・F1(ポリスイッチ)は入力直列の自己復帰型ヒューズ。TVS1はQ1直後の正のサージ電圧をクランプする素子だが、リード品TVSの入手性が悪くツェナー(AW01-30、30V1W)で代用</text>
+    <text x="40" y="866">　連続1W定格のためTVS本来のサージ耐性(瞬間数百W級)には及ばないが、無保護よりは有効。ショートモードで壊れた場合はF1が働き系統が停止する</text>
+    <text x="40" y="884">・C1 は DC-DC 入力直近、C3 は出力直近、C5 は XIAO の 5V ピン直近(WiFi送信バースト電流の過渡応答用)に配置。C2(1µF)は 3V3(OUT)直近の任意バイパス</text>
+    <text x="40" y="902">・C4 は投光 LED のパルス駆動による電流谷を埋める電源分岐バルク。フェライト LF-35B より上流側(分岐点側)にのみ設置可能</text>
+    <text x="40" y="920">・LF-35B はクランプ式で、センサーケーブルの+/0V/信号の3線をまとめて挟む(1線だけではコモンモードフィルタとして機能しない)</text>
+    <text x="40" y="938">・LED インジケータ回路・フォトカプラは Q1/TVS で保護された後の 12〜24V 系統から給電(Q1 上流からは分岐しないこと)</text>
+    <text x="40" y="956">・フォトカプラは ESP32 と同じ系統から DC-DC 給電されるため GND 共通(非絶縁)。R2=4.7kΩ はプルアップ引き下げ速度とCTRマージンを両立</text>
   </g>
 </svg>
