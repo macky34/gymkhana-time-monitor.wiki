@@ -14,7 +14,7 @@
                                                            - chrony (SNTP :123)
 ```
 
-- start / goal 各 1 台、計 2 台の ESP32 を使用します。ファームウェア・`config.h` とも完全に共通で、役割は基板上の物理スイッチ(D8、§2.5)で切り替えます。
+- start / goal 各 1 台、計 2 台の ESP32 を使用します。ファームウェア・`config.h` とも完全に共通で、役割は基板上の物理スイッチ(D7、§2.5)で切り替えます。
 - ESP32 は起動時と 1 時間毎に RPi 上の chrony へ SNTP 同期し、遮断エッジを **割り込み(ISR)内で μs 打刻** してから UDP JSON で送信します。無線の遅延や再送は打刻時刻に影響しません(詳細は [[Timing-Accuracy]])。
 
 > RPi の内蔵アンテナでは電波が届かない会場向けに、2台のセンサーが ESP-NOW で直接通信し、電波状況の良い方だけが WiFi でサーバとやり取りする「中継モード」も選べます。両構成の比較図・詳細は [6. ESP-NOW 中継モード](#6-esp-now-中継モード)を参照してください。
@@ -149,11 +149,11 @@
 
 | 項目 | 値 | 説明 |
 |---|---|---|
-| センサー入力 | **D1 = GPIO1** 推奨 | `#define SENSOR_GPIO 1` |
-| 外部 LED1(電源ランプ) | **D5 = GPIO23**(**active-high**) | `#define STATUS_LED_GPIO 23` + `#define LED_ACTIVE_LOW 0`。MOSFET 経由で GPIO HIGH 点灯(回路は §2.3.2)。オンボード LED(GPIO15)はヘッダーに出ていない専用ピンのため外部回路を接続できず、未使用のまま(ファームからも参照しない) |
+| センサー入力 | **D2 = GPIO2** 推奨 | `#define SENSOR_GPIO 2` |
+| 外部 LED1(電源ランプ) | **D3 = GPIO21**(**active-high**) | `#define STATUS_LED_GPIO 21` + `#define LED_ACTIVE_LOW 0`。MOSFET 経由で GPIO HIGH 点灯(回路は §2.3.2)。オンボード LED(GPIO15)はヘッダーに出ていない専用ピンのため外部回路を接続できず、未使用のまま(ファームからも参照しない) |
 | 外部 LED2(パイロットランプ) | **D6 = GPIO16** | `#define PILOT_LED_GPIO 16`。MOSFET 経由で GPIO HIGH 点灯 |
-| start/goal 切替スイッチ | **D8 = GPIO19** | `#define MODE_SWITCH_GPIO 19`。§2.5 参照 |
-| ESP-NOW 切替スイッチ | **D9 = GPIO20** | `#define LINK_SWITCH_GPIO 20`。§6 参照 |
+| start/goal 切替スイッチ | **D7 = GPIO17** | `#define MODE_SWITCH_GPIO 17`。§2.5 参照 |
+| ESP-NOW 切替スイッチ | **D8 = GPIO19** | `#define LINK_SWITCH_GPIO 19`。§6 参照 |
 | アンテナ切替 | GPIO3 / GPIO14 | ファームウェアが起動時に自動設定。`USE_EXTERNAL_ANTENNA 1` で外部 u.FL アンテナを選択(GPIO3=Low で RF スイッチ有効、GPIO14=High で外部側) |
 
 屋外コースで RPi から距離がある場合は、外部アンテナ(u.FL 接続)への切替を推奨します。
@@ -162,11 +162,11 @@
 
 | 項目 | 値 | 説明 |
 |---|---|---|
-| センサー入力 | **D1 = GPIO0** 推奨 | `#define SENSOR_GPIO 0`。C6 と物理的に同じ D1 ピンなので配線はそのまま挿し替え可能(GPIO 番号だけ違う) |
-| 外部 LED1(電源ランプ) | **D5 = GPIO24**(**active-high**) | `#define STATUS_LED_GPIO 24` + `#define LED_ACTIVE_LOW 0`。MOSFET 経由で GPIO HIGH 点灯(回路は §2.3.2)。オンボード LED(GPIO27)はヘッダーに出ていない専用ピンのため外部回路を接続できず、未使用のまま(ファームからも参照しない) |
+| センサー入力 | **D2 = GPIO25** 推奨 | `#define SENSOR_GPIO 25`。C6 と物理的に同じ D2 ピンなので配線はそのまま挿し替え可能(GPIO 番号だけ違う)。C5 では D2 がストラッピングピン(SDIO エッジ選択)だが本設計は SDIO 未使用のため無関係 |
+| 外部 LED1(電源ランプ) | **D3 = GPIO7**(**active-high**) | `#define STATUS_LED_GPIO 7` + `#define LED_ACTIVE_LOW 0`。MOSFET 経由で GPIO HIGH 点灯(回路は §2.3.2)。オンボード LED(GPIO27)はヘッダーに出ていない専用ピンのため外部回路を接続できず、未使用のまま(ファームからも参照しない)。C5 では D3 もストラッピングピン(JTAG ソース選択)だが本設計は外部 JTAG 未使用のため無関係 |
 | 外部 LED2(パイロットランプ) | **D6 = GPIO11** | `#define PILOT_LED_GPIO 11`。MOSFET 経由で GPIO HIGH 点灯 |
-| start/goal 切替スイッチ | **D8 = GPIO8** | `#define MODE_SWITCH_GPIO 8`。§2.5 参照 |
-| ESP-NOW 切替スイッチ | **D9 = GPIO9** | `#define LINK_SWITCH_GPIO 9`。§6 参照 |
+| start/goal 切替スイッチ | **D7 = GPIO12** | `#define MODE_SWITCH_GPIO 12`。§2.5 参照 |
+| ESP-NOW 切替スイッチ | **D8 = GPIO8** | `#define LINK_SWITCH_GPIO 8`。§6 参照 |
 | アンテナ切替 | **無し** | GPIO 制御の RF スイッチを持たず、u.FL アンテナ固定。`USE_EXTERNAL_ANTENNA` は無効(未定義のままでよい) |
 | WiFi バンド | **2.4GHz 固定**(ファーム側で強制) | C5 は 2.4/5GHz デュアルバンド機。会場 AP は 2.4GHz 帯のみのため、ファームウェアが起動時に `WiFi.setBandMode(WIFI_BAND_MODE_2G_ONLY)` を呼んで固定する(5GHz を走査しない分、接続・再接続が速い) |
 
@@ -174,9 +174,9 @@ C5 は u.FL コネクタにアンテナが付属していますが、GPIO によ
 
 ### 2.5 start/goal 切替スイッチ
 
-ファームウェアは start/goal 用に分ける必要がなく、同一バイナリを両方のセンサーに書き込みます。役割は `MODE_SWITCH_GPIO`(D8)に繋いだトグルスイッチで実行時に決まります。
+ファームウェアは start/goal 用に分ける必要がなく、同一バイナリを両方のセンサーに書き込みます。役割は `MODE_SWITCH_GPIO`(D7)に繋いだトグルスイッチで実行時に決まります。
 
-- 配線: `MODE_SWITCH_GPIO` と GND の間にスイッチ(`INPUT_PULLUP`)。**GND に短絡 = goal、開放(OPEN) = start**(未配線時の安全側デフォルト)。物理部品は2Pトグルスイッチ MS-500K-B(ON-OFF、パネル取付用)を使用。`LINK_SWITCH_GPIO`(D9、§6.1)も同一部品・同一配線方式。
+- 配線: `MODE_SWITCH_GPIO` と GND の間にスイッチ(`INPUT_PULLUP`)。**GND に短絡 = goal、開放(OPEN) = start**(未配線時の安全側デフォルト)。物理部品は2Pトグルスイッチ MS-500K-B(ON-OFF、パネル取付用)を使用。`LINK_SWITCH_GPIO`(D8、§6.1)も同一部品・同一配線方式。
 - 起動時にスイッチの状態を読み、パイロットランプ(LED2)で役割を表示してから通常動作に入ります: **start = 長い点滅 1 回、goal = 短い点滅 2 回**。
 - 走行中にスイッチを切り替えた場合、チャタリング対策として**読み取り値が 1 秒間連続で一致してから**役割変更を確定します。確定後、**直近のロックアウト窓内に打刻を受理していなければ即座に再起動**、受理していれば窓が経過するまで再起動を保留します(走行中に役割が切り替わって打刻を取りこぼすことを防ぐため)。
 
@@ -232,11 +232,11 @@ WSL から書き込もうとして `--upload-port COM5` を指定しても動き
 | `RPI_HOST` | `"192.168.50.1"` | RPi の IP。UDP 送信先・SNTP サーバ・設定取得先を兼ねる |
 | `RPI_UDP_PORT` | `9999` | トリガー / ハートビートの UDP ポート |
 | `RPI_HTTP_PORT` | `8080` | `GET /api/internal/sensor-config`(ロックアウト取得)用 HTTP ポート |
-| `SENSOR_GPIO` | `27` | 光電センサー出力を接続する GPIO(10kΩ プルアップ→3.3V)。立ち下がり=遮断 |
-| `STATUS_LED_GPIO` | `24`(C5)/`23`(C6) | 外部 LED1(電源ランプ)の GPIO。**両ボードとも D5**(GPIO 番号のみ違う)。MOSFET 経由で筐体外に駆動(§2.3.2) |
+| `SENSOR_GPIO` | `25`(C5)/`2`(C6) | 光電センサー出力を接続する GPIO(10kΩ プルアップ→3.3V)。**両ボードとも D2**(GPIO 番号のみ違う)。立ち下がり=遮断 |
+| `STATUS_LED_GPIO` | `7`(C5)/`21`(C6) | 外部 LED1(電源ランプ)の GPIO。**両ボードとも D3**(GPIO 番号のみ違う)。MOSFET 経由で筐体外に駆動(§2.3.2) |
 | `PILOT_LED_GPIO` | `11`(C5)/`16`(C6) | 外部 LED2(パイロットランプ)の GPIO。**両ボードとも D6**。MOSFET 経由で GPIO HIGH 点灯 |
-| `MODE_SWITCH_GPIO` | `8`(C5)/`19`(C6) | start/goal 切替スイッチの GPIO。**両ボードとも D8**(§2.5) |
-| `LINK_SWITCH_GPIO` | `9`(C5)/`20`(C6) | ESP-NOW 切替スイッチの GPIO。**両ボードとも D9**(§6.1) |
+| `MODE_SWITCH_GPIO` | `12`(C5)/`17`(C6) | start/goal 切替スイッチの GPIO。**両ボードとも D7**(§2.5) |
+| `LINK_SWITCH_GPIO` | `8`(C5)/`19`(C6) | ESP-NOW 切替スイッチの GPIO。**両ボードとも D8**(§6.1) |
 | `DEFAULT_LOCKOUT_MS` | `10000` | サーバから設定取得できなかった場合のデバウンスロックアウト(ms単位の内部フォールバック値。サーバ側の設定・ワイヤプロトコルは秒単位で、既定10秒に相当) |
 | `LED_ACTIVE_LOW` | (未定義=0) | LED1 が Low 点灯なら `1`。外部 LED1・LED2 とも MOSFET 経由で GPIO HIGH 点灯のため既定 `0`(未定義のまま) |
 | `USE_EXTERNAL_ANTENNA` | (未定義=0) | XIAO C6 で外部 u.FL アンテナを使うなら `1`。**C5 では無効**(アンテナ切替機構が無いため未定義のままでよい) |
@@ -253,11 +253,11 @@ XIAO ESP32C6 用の設定例:
 #define RPI_HOST "192.168.50.1"
 #define RPI_UDP_PORT 9999
 #define RPI_HTTP_PORT 8080
-#define SENSOR_GPIO 1          // D1 (GPIO1)
-#define STATUS_LED_GPIO 23     // D5、外部LED1(電源ランプ)
+#define SENSOR_GPIO 2          // D2 (GPIO2)
+#define STATUS_LED_GPIO 21     // D3、外部LED1(電源ランプ)
 #define PILOT_LED_GPIO 16      // D6、外部LED2(パイロットランプ)
-#define MODE_SWITCH_GPIO 19    // D8、start/goal切替スイッチ
-#define LINK_SWITCH_GPIO 20    // D9、ESP-NOW切替スイッチ
+#define MODE_SWITCH_GPIO 17    // D7、start/goal切替スイッチ
+#define LINK_SWITCH_GPIO 19    // D8、ESP-NOW切替スイッチ
 #define USE_EXTERNAL_ANTENNA 0 // 1=外部u.FLアンテナ
 #define DEFAULT_LOCKOUT_MS 10000 // 10秒
 ```
@@ -270,11 +270,11 @@ XIAO ESP32C5 用の設定例:
 #define RPI_HOST "192.168.50.1"
 #define RPI_UDP_PORT 9999
 #define RPI_HTTP_PORT 8080
-#define SENSOR_GPIO 0          // D1 (GPIO0) -- C6 と同じ物理ピン
-#define STATUS_LED_GPIO 24     // D5、外部LED1(電源ランプ)
+#define SENSOR_GPIO 25         // D2 (GPIO25) -- C6 と同じ物理ピン
+#define STATUS_LED_GPIO 7      // D3、外部LED1(電源ランプ)
 #define PILOT_LED_GPIO 11      // D6、外部LED2(パイロットランプ)
-#define MODE_SWITCH_GPIO 8     // D8、start/goal切替スイッチ
-#define LINK_SWITCH_GPIO 9     // D9、ESP-NOW切替スイッチ
+#define MODE_SWITCH_GPIO 12    // D7、start/goal切替スイッチ
+#define LINK_SWITCH_GPIO 8     // D8、ESP-NOW切替スイッチ
 #define DEFAULT_LOCKOUT_MS 10000 // 10秒
 // USE_EXTERNAL_ANTENNA は定義しない(C5 はアンテナ切替機構が無い)
 ```
@@ -355,7 +355,7 @@ start/goalロール・WiFi直結/ESP-NOW切替は物理スイッチ(§2.5・§6.
 
 ### 4.2 start / goal 2 台の設置
 
-1. 同一ファームウェアを 2 台に書き込み、`MODE_SWITCH_GPIO`(D8)のスイッチで役割を設定(GND 短絡=goal、開放=start、§2.5)。起動直後にパイロットランプ(LED2)が start=長い点滅 1 回、goal=短い点滅 2 回で役割を表示するので、書き込み後に必ず目視確認する。
+1. 同一ファームウェアを 2 台に書き込み、`MODE_SWITCH_GPIO`(D7)のスイッチで役割を設定(GND 短絡=goal、開放=start、§2.5)。起動直後にパイロットランプ(LED2)が start=長い点滅 1 回、goal=短い点滅 2 回で役割を表示するので、書き込み後に必ず目視確認する。
 2. スタートライン・ゴールラインに光電センサーを設置し、車両のボディ(ノーズ)が確実にビームを横切る高さに調整。
 3. 両方の LED1 が点灯(準備完了)していることを確認。
 4. 管理画面のセンサー状態表示(`sensor_status`: 最終受信時刻・ロス率)でハートビートが 5 秒毎に届いていることを確認。
@@ -406,7 +406,7 @@ python tools/sensor-sim.py hb              # ハートビート送出ループ
 
 > ESP-NOW基盤(Discover/Announce/hb中継)、全チャンネル(1〜13、150ms滞在)ディスカバリ、ロール衝突検知、アップリンク断時のtriggerリトライキュー(3秒)、パイロットランプのRSSI周期パルス表示、4点式時刻同期(§6.3)、Long Rangeモード(`ESPNOW_LR_MODE`)、通信の暗号化(`ESPNOW_LMK`)、start/goal 実行時切替、デバッグモード(`DEBUG_FORCE_ROLE_*`/`DEBUG_FORCE_LINK_*`・`DEBUG_VERBOSE`)、WiFiプロビジョニング(§3.5)、シリアル診断コマンド(§3.6)、配布用CI(§3.7)を実装しています。**未実施**: 同一光電センサー出力の並列入力によるtrigger中継の精度実測、LRモード・暗号化の屋外/複数台実運用実測(いずれも実機・現地環境が必要)。
 
-RPi(内蔵アンテナ)からセンサーまで距離があり WiFi が届かない会場向けに、2台のセンサーが ESP-NOW(WiFi とは別の ESP32 同士の直接無線プロトコル)で通信し、電波状況の良い方(ホスト)だけが WiFi でサーバとやり取りする構成を選べます。ホスト/クライアントは `LINK_SWITCH_GPIO`(D9)の物理スイッチで切り替えます(`INPUT_PULLUP`、GND 短絡 = ON = ESP-NOW クライアント、OPEN = OFF = WiFi 直結、安全側デフォルト)。**OFF のセンサーは常に ESP-NOW ホスト候補としても動作**するため、WiFi 直結のまま追加設定なしで中継役を兼務できます。**サーバ側(`internal/timing/`)は無改修**で成立する設計です。
+RPi(内蔵アンテナ)からセンサーまで距離があり WiFi が届かない会場向けに、2台のセンサーが ESP-NOW(WiFi とは別の ESP32 同士の直接無線プロトコル)で通信し、電波状況の良い方(ホスト)だけが WiFi でサーバとやり取りする構成を選べます。ホスト/クライアントは `LINK_SWITCH_GPIO`(D8)の物理スイッチで切り替えます(`INPUT_PULLUP`、GND 短絡 = ON = ESP-NOW クライアント、OPEN = OFF = WiFi 直結、安全側デフォルト)。**OFF のセンサーは常に ESP-NOW ホスト候補としても動作**するため、WiFi 直結のまま追加設定なしで中継役を兼務できます。**サーバ側(`internal/timing/`)は無改修**で成立する設計です。
 
 ### 6.1 構成比較
 
