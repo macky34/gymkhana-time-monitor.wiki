@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1220 980" width="1220" height="980" font-family="'Noto Sans JP','Hiragino Kaku Gothic ProN','Yu Gothic UI','Meiryo','Noto Sans CJK JP',sans-serif">
-  <title>センサー信号 + 電源部 回路図 (12〜24V → 5V, センサー筐体内)</title>
+  <title>センサー信号 + 電源部 回路図 (12〜18V → 5V, センサー筐体内)</title>
   <rect x="0" y="0" width="1220" height="980" fill="#ffffff"/>
 
-  <text x="610" y="26" font-size="19" font-weight="bold" text-anchor="middle" fill="#111111">センサー信号 + 電源部 回路図 (12〜24V → 5V, センサー筐体内)</text>
+  <text x="610" y="26" font-size="19" font-weight="bold" text-anchor="middle" fill="#111111">センサー信号 + 電源部 回路図 (12〜18V → 5V, センサー筐体内)</text>
 
   <!-- ============ Section 1: power supply ============ -->
   <g stroke="#111111" stroke-width="2" fill="none">
@@ -112,7 +112,7 @@
   </g>
 
   <g fill="#111111" font-size="13">
-    <text x="33" y="104">+12〜24V IN</text>
+    <text x="33" y="104">+12〜18V IN</text>
     <text x="33" y="203">0V / GND</text>
 
     <text x="100" y="116" font-size="10.5" text-anchor="middle">F1</text>
@@ -218,7 +218,7 @@
   <text x="500" y="535" font-size="11.5" text-anchor="middle" fill="#111111">(絶縁が必要な場合は RPi-Direct-Sensor §2.3 参照)</text>
 
   <g stroke="#111111" stroke-width="2" fill="none">
-    <!-- 12/24V(+), tapped from the Q1/TVS-protected rail (same node as Section 1's x=430 branch) -->
+    <!-- 12/18V(+), tapped from the Q1/TVS-protected rail (same node as Section 1's x=430 branch) -->
     <circle cx="210" cy="590" r="4" fill="#111111" stroke="none"/>
     <path d="M210 590 H255"/>
     <!-- R1 current-limit resistor -->
@@ -260,7 +260,7 @@
   </g>
 
   <g fill="#111111" font-size="13">
-    <text x="203" y="574" text-anchor="end">12/24V(+)</text>
+    <text x="203" y="574" text-anchor="end">12/18V(+)</text>
     <text x="206" y="586" text-anchor="end" font-size="10.5">(Q1/TVS保護済みライン)</text>
     <text x="282" y="575" text-anchor="middle" font-size="12">R1 2.2kΩ</text>
     <text x="282" y="611" text-anchor="middle" font-size="12">1/2W</text>
@@ -287,13 +287,13 @@
     <text x="40" y="778">・給電は 5V/VBUS ピンへ行い、オンボードLDOが 3.3V を生成する。D3 は USB接続時に XIAO の 5V/VBUSネット(USBのVBUSと同一)から</text>
     <text x="40" y="796">　DC-DC出力側への逆流を防ぐ(アノード=DC-DC側、カソード=XIAO側)。Seeed公式Wiki(xiao_pin_multiplexing_esp32c6)記載の推奨構成</text>
     <text x="40" y="814">・Q1(PchMOSFET)は Drain=VIN+側、Source=負荷(DC-DC入力)側のハイサイド逆接保護(ボディダイオードの向きに注意。D=負荷側にすると保護が効かない)</text>
-    <text x="40" y="832">　D2(ツェナー)はG-S間のVgsを-9.1Vにクランプし、入力最大24Vでもゲート耐圧(Vgs(max)=±20V)を超えないようにする。カソード=Source側、アノード=Gate側</text>
+    <text x="40" y="832">　D2(ツェナー)はG-S間のVgsを-9.1Vにクランプし、入力上限18Vでのマージンを確保する(ゲート耐圧Vgs(max)=±20V)。カソード=Source側、アノード=Gate側</text>
     <text x="40" y="850">・F1(ポリスイッチ)は入力直列の自己復帰型ヒューズ。TVS1はQ1直後の正のサージ電圧をクランプする素子だが、リード品TVSの入手性が悪くツェナー(AW01-30、30V1W)で代用</text>
     <text x="40" y="866">　連続1W定格のためTVS本来のサージ耐性(瞬間数百W級)には及ばないが、無保護よりは有効。ショートモードで壊れた場合はF1が働き系統が停止する</text>
     <text x="40" y="884">・C1 は DC-DC 入力直近、C3 は出力直近、C5 は XIAO の 5V ピン直近(WiFi送信バースト電流の過渡応答用)に配置。C2(1µF)は 3V3(OUT)直近の任意バイパス</text>
     <text x="40" y="902">・C4 は投光 LED のパルス駆動による電流谷を埋める電源分岐バルク。フェライト LF-35B より上流側(分岐点側)にのみ設置可能</text>
     <text x="40" y="920">・LF-35B はクランプ式で、センサーケーブルの+/0V/信号の3線をまとめて挟む(1線だけではコモンモードフィルタとして機能しない)</text>
-    <text x="40" y="938">・LED インジケータ回路・フォトカプラは Q1/TVS で保護された後の 12〜24V 系統から給電(Q1 上流からは分岐しないこと)</text>
+    <text x="40" y="938">・LED インジケータ回路・フォトカプラは Q1/TVS で保護された後の 12〜18V 系統から給電(Q1 上流からは分岐しないこと)</text>
     <text x="40" y="956">・フォトカプラは ESP32 と同じ系統から DC-DC 給電されるため GND 共通(非絶縁)。R2=4.7kΩ はプルアップ引き下げ速度とCTRマージンを両立</text>
   </g>
 </svg>
