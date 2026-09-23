@@ -198,7 +198,7 @@
   </g>
 
   <g fill="#111111" font-size="13">
-    <text x="470" y="460" text-anchor="middle">C4 220µF/50V</text>
+    <text x="470" y="460" text-anchor="middle">C4 220µF/35V</text>
     <text x="470" y="476" text-anchor="middle">105℃ 電源分岐バルク</text>
     <text x="490" y="376" font-size="13">+</text>
 
