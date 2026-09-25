@@ -47,7 +47,7 @@ ESP32ファームウェア(`firmware/`)のCIは、Goとはライフサイクル�
 - esptool はPythonの依存モジュールを同梱しないため、`intelhex` 等をPlatformIOと同じPython環境へ導入するステップを置いている(詳細は [[Sensor-Device]] §3.1「既知のセットアップ問題」)
 - `config.h` は台毎の識別情報を持ちgitignoreされているため、`config.h.example` からコピーして生成する。コンパイルが通るかのみを見る
 
-**release / publish ジョブ**: `refs/tags/v*` のときのみ実行。WiFi認証情報を含まない配布用 `config.h`(`firmware/tools/gen_dist_config.py` で生成)でビルドし、`esptool merge_bin` でbootloader/partition-table/appを単一の `.bin` に結合して `timemon-firmware-esp32c5.bin` / `timemon-firmware-esp32c6.bin` として GitHub Release へ添付する(Goの `release` ジョブと同じRelease)。書き込み手順は [[Sensor-Device]] §3.7 を参照。
+**release / publish ジョブ**: `refs/tags/v*` のときのみ実行。WiFi認証情報を含まない配布用 `config.h`(`firmware/tools/gen_dist_config.py` で生成)でメインボード(C6)のみをビルドし、`esptool merge_bin` でbootloader/partition-table/appを単一の `.bin` に結合して `timemon-firmware-esp32c6.bin` として GitHub Release へ添付する(Goの `release` ジョブと同じRelease)。C5設定は維持しており上の `build` ジョブでコンパイル確認は続けるが、配布バイナリの対象外。書き込み手順は [[Sensor-Device]] §3.7 を参照。
 
 書き込み・設定手順は [[Sensor-Device]] を参照。
 

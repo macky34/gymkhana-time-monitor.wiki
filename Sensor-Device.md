@@ -25,8 +25,8 @@
 
 | ボード | PlatformIO env | 備考 |
 |---|---|---|
-| Seeed Studio XIAO ESP32C5(既定) | `seeed_xiao_esp32c5` | 小型。240MHz/8MB flash。u.FL アンテナ付属(切替なし)。2.4/5GHz デュアルバンドだがファームで 2.4GHz 固定。`config.h.example` のデフォルト値はこのボード向け |
-| Seeed Studio XIAO ESP32C6 | `seeed_xiao_esp32c6` | 小型。外部アンテナ(u.FL)切替可 |
+| Seeed Studio XIAO ESP32C6(メイン) | `seeed_xiao_esp32c6` | 小型。外部アンテナ(u.FL)切替可。`config.h.example` のデフォルト値はこのボード向け。配布バイナリ(§3.7)もこのボードのみ |
+| Seeed Studio XIAO ESP32C5 | `seeed_xiao_esp32c5` | 小型。240MHz/8MB flash。u.FL アンテナ付属(切替なし)。2.4/5GHz デュアルバンドだがファームで 2.4GHz 固定。設定は維持しCIでコンパイル確認も行うが、配布バイナリには含まない |
 
 ### 2.2 光電センサー
 
@@ -284,11 +284,11 @@ XIAO ESP32C5 用の設定例:
 USB でボードを接続し、`firmware/` ディレクトリで:
 
 ```sh
-pio run -e seeed_xiao_esp32c5                                      # ビルドのみ(XIAO ESP32C5、既定)
-pio run -e seeed_xiao_esp32c5 -t upload --upload-port /dev/ttyACM0 # 書き込み
+pio run -e seeed_xiao_esp32c6                                      # ビルドのみ(XIAO ESP32C6、メイン)
+pio run -e seeed_xiao_esp32c6 -t upload --upload-port /dev/ttyACM0 # 書き込み
 
-# XIAO ESP32C6 の場合は env を差し替え
-pio run -e seeed_xiao_esp32c6 -t upload --upload-port /dev/ttyACM0
+# XIAO ESP32C5(参照用。配布バイナリには含まれない)の場合は env を差し替え
+pio run -e seeed_xiao_esp32c5 -t upload --upload-port /dev/ttyACM0
 ```
 
 シリアルポートが複数ある場合は `--upload-port` で対象を指定します(Windows は `COM5` 等)。省略すると自動検出を試みますが、複数台接続時は誤爆を避けるため明示指定を推奨します。
@@ -319,15 +319,15 @@ pio device monitor -p /dev/ttyACM0 -b 115200
 
 開発フロー(§3.1〜3.4、`pio`でビルド・書き込み)とは別に、ファームウェアを変更しない**書き込むだけの利用者向け**にesptoolのみで完結する配布フローがある。
 
-`vX.Y.Z`形式のタグをpushすると、GitHub Actions(`.github/workflows/firmware.yml`)がWiFi認証情報を含まない`config.h`(`WIFI_SSID`/`WIFI_PASS`未定義、§3.5のプロビジョニングモード)でC5/C6両方をビルドし、`esptool merge_bin`でbootloader・partition-table・appを単一の`.bin`ファイル(`timemon-firmware-esp32c5.bin`/`timemon-firmware-esp32c6.bin`)に結合してGitHub Releaseへ添付する。結合済みイメージは各セグメントのオフセットが埋め込まれているため、書き込み先は常に`0x0`でよい。
+`vX.Y.Z`形式のタグをpushすると、GitHub Actions(`.github/workflows/firmware.yml`)がWiFi認証情報を含まない`config.h`(`WIFI_SSID`/`WIFI_PASS`未定義、§3.5のプロビジョニングモード)でメインボード(C6)のみをビルドし、`esptool merge_bin`でbootloader・partition-table・appを単一の`.bin`ファイル(`timemon-firmware-esp32c6.bin`)に結合してGitHub Releaseへ添付する。C5は`build`ジョブでのコンパイル確認は続けるが、配布バイナリの対象外(手元で必要なら`firmware/tools/gen_dist_config.py seeed_xiao_esp32c5 < firmware/src/config.h.example > firmware/src/config.h`で生成できる)。結合済みイメージは各セグメントのオフセットが埋め込まれているため、書き込み先は常に`0x0`でよい。
 
 ```sh
 pip install esptool
-esptool.py --chip esp32c5 write_flash 0x0 timemon-firmware-esp32c5.bin
+esptool.py --chip esp32c6 write_flash 0x0 timemon-firmware-esp32c6.bin
 # シリアルコンソール(`screen /dev/ttyACM0 115200` 等)で起動ログを見ながらWiFi SSID/PASSを入力(初回のみ、§3.5参照)
 ```
 
-start/goalロール・WiFi直結/ESP-NOW切替は物理スイッチ(§2.5・§6.1)で決まるため、配布バイナリはボードごとに1種類ずつ(C5用・C6用)のみで全構成をカバーできる。
+start/goalロール・WiFi直結/ESP-NOW切替は物理スイッチ(§2.5・§6.1)で決まるため、配布バイナリはC6用の1種類のみで全構成をカバーできる。
 
 正常起動時のログ例:
 
